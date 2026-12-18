@@ -287,7 +287,9 @@ def run_replay(
             yield cycle
 
     result = HistoricalReplay(portfolio, executor).run(tracked_cycles())
-    final_prices = getattr(last_scan, "current_prices", {}) or {}
+    final_prices = getattr(last_scan, "valuation_prices", None)
+    if final_prices is None:
+        final_prices = getattr(last_scan, "current_prices", {}) or {}
     open_position_details, position_valuation = _build_open_position_report(
         portfolio, final_prices, result.equity_curve
     )
