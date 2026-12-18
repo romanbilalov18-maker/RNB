@@ -378,6 +378,7 @@ def run_replay(
     open_position_details, position_valuation = _build_open_position_report(
         portfolio, final_prices, result.equity_curve
     )
+    accounting_reconciliation = portfolio.accounting_reconciliation(final_prices)
     report = {
         "report_type": "RNB_HISTORICAL_PORTFOLIO_REPLAY",
         "data_source": "T-Invest API",
@@ -436,6 +437,7 @@ def run_replay(
             "open_positions": len(portfolio.positions),
             "open_position_details": open_position_details,
             "position_valuation": position_valuation,
+            "accounting_reconciliation": accounting_reconciliation,
             "total_trades": result.total_trades,
             "buy_trades": result.buy_trades,
             "sell_trades": result.sell_trades,
