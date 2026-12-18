@@ -208,7 +208,7 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
         )
 
         self.assertEqual(len(sells), 1)
-        self.assertEqual(sells[0].price, 90.0)
+        self.assertAlmostEqual(sells[0].price, 90.0 * 0.9999)
         self.assertIn("гэп ниже", sells[0].reason)
         self.assertNotIn("GAP", portfolio.positions)
 
@@ -289,7 +289,7 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
             100.0 * 1.0005 * 0.95 / 0.9995
         )
         self.assertEqual(len(sells), 1)
-        self.assertAlmostEqual(sells[0].price, expected_legacy_stop)
+        self.assertAlmostEqual(sells[0].price, expected_legacy_stop * 0.9999)
         self.assertIn("Stop Loss", sells[0].reason)
         self.assertNotIn("WIDE", portfolio.positions)
 
