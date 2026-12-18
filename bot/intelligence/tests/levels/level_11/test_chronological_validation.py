@@ -53,7 +53,7 @@ class TestL11ChronologicalValidation(unittest.TestCase):
         self.assertEqual(report["train_samples"] + report["purged_train_samples"], 28)
         self.assertFalse(report["weights_applied_to_trading"])
 
-    def test_malformed_target_dates_are_purged_not_used_for_training(self):
+    def test_malformed_target_dates_refuse_chronological_validation(self):
         rows = [self.observation(i, i + 1) for i in range(30)]
         rows[0] = LearningObservation(
             0.01, True, {"L01": 0.8}, {"signal": 0.7}, "trend",
@@ -63,7 +63,9 @@ class TestL11ChronologicalValidation(unittest.TestCase):
             tuple(rows), "level_scores", train_fraction=0.7,
             min_train_samples=1, min_test_samples=1,
         )
-        self.assertGreater(report["purged_train_samples"], 0)
+        self.assertEqual(report["status"], "insufficient_history")
+        self.assertIn("outcome target dates are missing or invalid", report["reason"])
+        self.assertFalse(report["chronology_verified"])
         self.assertFalse(report["weights_applied_to_trading"])
 
 
