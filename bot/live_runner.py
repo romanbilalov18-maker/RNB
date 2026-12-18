@@ -47,6 +47,8 @@ class LiveScanResult:
     execution_candles: dict[str, object] = field(default_factory=dict)
     # Historical execution opens are isolated from signal/mark-to-market prices.
     execution_prices: dict[str, float] = field(default_factory=dict)
+    # Historical replay valuation marks are end-of-bar closes, separate from open fills.
+    valuation_prices: dict[str, float] = field(default_factory=dict)
 
 
 class LiveMarketRunner:
