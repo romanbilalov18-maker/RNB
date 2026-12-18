@@ -319,3 +319,32 @@ if __name__ == "__main__":
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "contains no candle rows"):
                 load_dataset(path)
+
+
+    def test_candle_coverage_reports_calendar_gaps_without_claiming_missing_sessions(self):
+        from types import SimpleNamespace
+        from bot.historical_portfolio_backtest import _dataset_candle_coverage_diagnostics
+
+        start = datetime(2025, 1, 6, 10, tzinfo=timezone.utc)
+        candles = {
+            "AAA": [
+                SimpleNamespace(time=start),
+                SimpleNamespace(time=start + timedelta(days=1)),
+                SimpleNamespace(time=start + timedelta(days=5)),
+            ],
+            "BBB": [
+                SimpleNamespace(time=start),
+                SimpleNamespace(time=start + timedelta(days=1)),
+            ],
+        }
+
+        report = _dataset_candle_coverage_diagnostics(candles)
+
+        self.assertEqual(report["by_ticker"]["AAA"]["observed_candle_count"], 3)
+        self.assertEqual(report["by_ticker"]["AAA"]["observed_calendar_date_gap_count"], 1)
+        self.assertEqual(
+            report["by_ticker"]["AAA"]["largest_calendar_days_between_observations"],
+            4,
+        )
+        self.assertEqual(report["by_ticker"]["BBB"]["observed_calendar_date_gap_count"], 0)
+        self.assertIn("cannot be distinguished", report["interpretation"])
