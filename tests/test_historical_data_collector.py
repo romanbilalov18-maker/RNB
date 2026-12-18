@@ -110,6 +110,28 @@ class HistoricalDataCollectorTests(unittest.TestCase):
             )
         self.assertEqual(client.market_data.calls, [])
 
+    def test_explicit_ticker_allowlist_fails_when_any_symbol_has_no_completed_history(self):
+        stamp = datetime(2025, 1, 2, tzinfo=timezone.utc)
+        shares = [self._share("AAA", "uid-aaa"), self._share("BBB", "uid-bbb")]
+        client = FakeClient(shares, {
+            "uid-aaa": [candle(stamp)],
+            "uid-bbb": [candle(stamp, complete=False)],
+        })
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.csv"
+            with self.assertRaisesRegex(ValueError, "no verified completed daily candles for: BBB"):
+                collect_historical_dataset(
+                    client,
+                    start=stamp - timedelta(days=2),
+                    end=stamp + timedelta(days=5),
+                    output_path=path,
+                    tickers={"AAA", "BBB"},
+                    retry_attempts=1,
+                    sleep=lambda _: None,
+                    interval="DAY",
+                )
+            self.assertFalse(path.exists())
+
     def test_request_failure_aborts_without_publishing_partial_dataset(self):
         share = self._share("AAA", "uid-aaa")
         client = FakeClient([share], {})
