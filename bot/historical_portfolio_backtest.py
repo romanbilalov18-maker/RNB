@@ -19,6 +19,38 @@ from bot.paper_executor import PaperExecutor
 from bot.virtual_portfolio import VirtualPortfolio
 
 
+def _risk_adjusted_metrics_diagnostic(equity_curve) -> dict:
+    """Explain why annualized risk metrics are withheld for this replay.
+
+    Replay points are emitted on the union of observed ticker-candle timestamps.
+    Without a verified exchange-session calendar, equal trading-period spacing
+    cannot be established. Incomplete mark-to-market points also invalidate a
+    return series. Never annualize Sharpe/Sortino from an assumed 252 periods.
+    """
+    points = tuple(equity_curve or ())
+    complete = sum(point.equity is not None for point in points)
+    incomplete = len(points) - complete
+    return {
+        "status": "unavailable",
+        "sharpe_ratio": None,
+        "sortino_ratio": None,
+        "annualized_return_pct": None,
+        "annualized_volatility_pct": None,
+        "observation_count": len(points),
+        "complete_equity_observations": complete,
+        "incomplete_equity_observations": incomplete,
+        "periods_per_year": None,
+        "verified_exchange_session_calendar": False,
+        "sampling_basis": "union_of_observed_ticker_candle_timestamps",
+        "reason": (
+            "A verified exchange-session calendar is unavailable, so equal "
+            "trading-period spacing cannot be established; annualized Sharpe "
+            "and Sortino are withheld rather than calculated from irregular "
+            "or incomplete observations."
+        ),
+    }
+
+
 def load_dataset(
     csv_path: Path,
     *,
@@ -307,6 +339,7 @@ def run_replay(
             "sell_trades": result.sell_trades,
             "max_drawdown": result.max_drawdown,
             "max_drawdown_pct": result.max_drawdown_pct,
+            "risk_adjusted_metrics": _risk_adjusted_metrics_diagnostic(result.equity_curve),
             "warnings": list(result.warnings),
             "decision_diagnostics": result.decision_diagnostics,
             "learning_feedback_enabled": enable_learning_feedback,
