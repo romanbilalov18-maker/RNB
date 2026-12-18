@@ -384,7 +384,11 @@ def run_replay(
         "execution_mode": "VIRTUAL_ONLY",
         "execution_cost_assumptions": {
             "estimated_slippage_bps_each_side": estimated_slippage_bps,
+            "historical_slippage_applied_to_virtual_entry_fills": True,
+            "historical_slippage_applied_to_virtual_exit_fills": True,
             "fallback_spread_percent_full": fallback_spread_percent,
+            "fallback_spread_used_for_entry_eligibility_screen_only": True,
+            "fallback_spread_applied_to_realized_fills": False,
             "historical_order_book_spread_available": False,
         },
         "live_orders_submitted": False,
