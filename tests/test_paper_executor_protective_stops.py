@@ -208,7 +208,7 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
         )
 
         self.assertEqual(len(sells), 1)
-        self.assertAlmostEqual(sells[0].price, 90.0 * 0.9999)
+        self.assertAlmostEqual(sells[0].price, 90.0 * 0.9998)
         self.assertIn("гэп ниже", sells[0].reason)
         self.assertNotIn("GAP", portfolio.positions)
 
@@ -289,7 +289,7 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
             100.0 * 1.0005 * 0.95 / 0.9995
         )
         self.assertEqual(len(sells), 1)
-        self.assertAlmostEqual(sells[0].price, expected_legacy_stop * 0.9999)
+        self.assertAlmostEqual(sells[0].price, expected_legacy_stop * 0.9998)
         self.assertIn("Stop Loss", sells[0].reason)
         self.assertNotIn("WIDE", portfolio.positions)
 
@@ -448,6 +448,50 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
         self.assertAlmostEqual(sells[0].price, 94.0 * 0.99)
         self.assertNotIn("SLIPSELL", portfolio.positions)
 
+
+
+    def test_historical_buy_fill_includes_half_of_fallback_spread(self):
+        start = datetime(2026, 6, 10, tzinfo=timezone.utc)
+        history = [
+            SimpleNamespace(
+                time=start + timedelta(days=index),
+                high=100.5, low=99.5, close=100.0, is_complete=True,
+            )
+            for index in range(15)
+        ]
+        analysis = SimpleNamespace(
+            ticker="SPREAD", volatility=0.1, score=0.9,
+            momentum=0.1, trend_strength=0.1,
+        )
+        portfolio = VirtualPortfolio(10_000.0, commission_rate=0.0)
+        scan = SimpleNamespace(
+            analyses={"SPREAD": analysis},
+            buy_candidates=[analysis],
+            current_prices={"SPREAD": 100.0},
+            previous_closes={"SPREAD": 99.0},
+            lot_sizes={"SPREAD": 1},
+            active_trading_tickers={"SPREAD"},
+            fresh_quote_tickers={"SPREAD"},
+            sellable_quote_tickers={"SPREAD"},
+            session_by_ticker={"SPREAD": {"session": "REGULAR", "instrument_exchange": "MOEX"}},
+            candle_history={"SPREAD": history},
+            market_closed_tickers=set(),
+        )
+
+        _, buys = PaperExecutor(
+            take_profit=0.50,
+            estimated_slippage_bps=0.0,
+            fallback_spread_pct=0.002,
+        ).execute(
+            portfolio, scan,
+            eligible_buy_tickers={"SPREAD"},
+            eligible_buy_reasons={"SPREAD": "approved"},
+            as_of=start + timedelta(days=15),
+            execution_candles={},
+        )
+
+        self.assertEqual(len(buys), 1)
+        self.assertAlmostEqual(buys[0].price, 100.1)
 
 if __name__ == "__main__":
     unittest.main()
