@@ -165,6 +165,12 @@ class HistoricalDataCollectorTests(unittest.TestCase):
                 datetime(2026, 1, 2, tzinfo=timezone.utc),
             )
 
+    def test_six_calendar_year_daily_history_range_is_accepted_inclusive(self):
+        _validate_range(
+            datetime(2020, 12, 18, tzinfo=timezone.utc),
+            datetime(2026, 12, 18, 23, 59, tzinfo=timezone.utc),
+        )
+
     def test_explicit_ticker_count_cannot_exceed_configured_limit(self):
         client = FakeClient([self._share("AAA", "uid-aaa")], {"uid-aaa": []})
         with self.assertRaisesRegex(ValueError, "exceeds max_instruments"):
