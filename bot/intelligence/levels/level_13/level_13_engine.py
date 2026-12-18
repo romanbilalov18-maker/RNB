@@ -63,7 +63,12 @@ class Level13Engine:
             warnings=tuple(dict.fromkeys(w for result in all_results for w in result.warnings)),
             metadata={
                 "version": "1.1",
-                "forecast_is_probabilistic": True,
+                # These are normalized heuristic scenario scores, not calibrated
+                # probabilities. Keep that distinction explicit until validated
+                # against matured out-of-sample forward outcomes.
+                "forecast_is_probabilistic": False,
+                "forecast_representation": "heuristic_normalized_scenario_scores",
+                "probability_calibration": "not_performed",
                 "trade_decision": False,
                 "score_weights_normalized": True,
                 "scenario_count": len(results),
