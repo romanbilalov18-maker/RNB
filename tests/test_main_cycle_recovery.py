@@ -560,5 +560,37 @@ class TestMainCycleRecoveryGuards(unittest.TestCase):
         self.assertEqual(audit_store.record_cycle.call_count, 3)
 
 
+    def test_partial_cycle_markers_do_not_delete_legacy_l11_audit_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            portfolio_store, audit_store = self._create_sqlite_stores(directory)
+            # Simulate a database upgraded part-way through cycle tracking:
+            # one newer marker exists, but the migration flag was never set.
+            portfolio_store.save(
+                VirtualPortfolio(10_000.0), cycle_id="new-protocol-cycle"
+            )
+            self._record_sqlite_audit_cycle(audit_store, "new-protocol-cycle")
+            self._record_sqlite_audit_cycle(audit_store, "legacy-learning-cycle")
+
+            with portfolio_store._connect() as db:
+                db.execute(
+                    "UPDATE cycle_tracking_meta SET initialized=0 WHERE id=1"
+                )
+                db.commit()
+
+            _reconcile_cycle_history(portfolio_store, audit_store)
+
+            self.assertTrue(portfolio_store.cycle_tracking_initialized())
+            self.assertEqual(
+                portfolio_store.committed_cycle_ids(),
+                {"new-protocol-cycle", "legacy-learning-cycle"},
+            )
+            self.assertEqual(
+                audit_store.cycle_ids(),
+                {"new-protocol-cycle", "legacy-learning-cycle"},
+            )
+            self.assertEqual(
+                audit_store.cycle_record_count("legacy-learning-cycle"), 1
+            )
+
 if __name__ == "__main__":
     unittest.main()
