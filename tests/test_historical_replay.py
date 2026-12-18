@@ -718,11 +718,7 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertTrue(all(value == 3 for value in observed_horizons))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-    def test_execution_open_and_ohlc_survive_strategy_analyzer_failure_for_held_position(self):
+def test_execution_open_and_ohlc_survive_strategy_analyzer_failure_for_held_position(self):
         import bot.stock_analysis as analysis_module
         import bot.intelligence.integration as integration_module
         from bot.paper_executor import PaperExecutor
@@ -865,3 +861,7 @@ if __name__ == "__main__":
         self.assertEqual(executor.execution_prices, {"AAA": 101.0})
         self.assertAlmostEqual(result.final_equity, 989.95)
         self.assertEqual(result.equity_curve[-1].equity, result.final_equity)
+
+
+if __name__ == "__main__":
+    unittest.main()
