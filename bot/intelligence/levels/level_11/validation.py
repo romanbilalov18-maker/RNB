@@ -47,6 +47,14 @@ def _chronological_rows(rows: tuple[LearningObservation, ...]) -> tuple[tuple[Le
         return None, "decision timestamps must be valid timezone-aware ISO timestamps"
     if len(set(parsed)) != len(parsed):
         return None, "duplicate decision timestamps make chronological ordering ambiguous"
+    for decision_time, row in zip(parsed, rows):
+        try:
+            target_date = date.fromisoformat(row.outcome_target_date[:10])
+        except (AttributeError, TypeError, ValueError):
+            return None, "outcome target dates are missing or invalid"
+        decision_date = decision_time.astimezone(MARKET_TIMEZONE).date()
+        if target_date <= decision_date:
+            return None, "forecast target date must be after its decision market date"
     return tuple(row for _, row in sorted(zip(parsed, rows), key=lambda pair: pair[0])), None
 
 
@@ -124,7 +132,13 @@ def evaluate_feature_group(
     min_test_samples: int = 5,
 ) -> dict:
     """Fit proposals on earlier, matured labels and evaluate on later observations."""
-    rows = tuple(observations)
+    all_rows = tuple(observations)
+    rows = tuple(
+        row for row in all_rows
+        if getattr(row, "realized_trade_return", None) is None
+        and getattr(row, "outcome_horizon_sessions", None) == 3
+    )
+    excluded_non_forecast_samples = len(all_rows) - len(rows)
     if attribute not in {"level_scores", "analyzer_scores"}:
         raise ValueError("attribute must be 'level_scores' or 'analyzer_scores'")
     if not 0.5 <= train_fraction < 1.0:
@@ -133,7 +147,9 @@ def evaluate_feature_group(
     ordered, chronology_error = _chronological_rows(rows)
     base_report = {
         "feature_group": attribute,
-        "total_samples": len(rows),
+        "total_samples": len(all_rows),
+        "forecast_samples": len(rows),
+        "excluded_non_forecast_samples": excluded_non_forecast_samples,
         "train_samples": 0,
         "raw_train_samples": 0,
         "purged_train_samples": 0,
@@ -233,10 +249,17 @@ def evaluate_l11_shadow_weights(
 ) -> dict:
     """Return separate chronological holdout reports for levels and analyzers."""
     rows = tuple(observations)
+    forecast_rows = tuple(
+        row for row in rows
+        if getattr(row, "realized_trade_return", None) is None
+        and getattr(row, "outcome_horizon_sessions", None) == 3
+    )
     return {
         "method": "chronological_holdout_with_label_purging",
         "weights_applied_to_trading": False,
         "sample_count": len(rows),
+        "forecast_sample_count": len(forecast_rows),
+        "excluded_non_forecast_sample_count": len(rows) - len(forecast_rows),
         "level_scores": evaluate_feature_group(
             rows, "level_scores", train_fraction=train_fraction,
             min_train_samples=min_train_samples, min_test_samples=min_test_samples,
