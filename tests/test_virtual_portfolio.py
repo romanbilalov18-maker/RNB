@@ -193,7 +193,7 @@ class TestVirtualPortfolio(unittest.TestCase):
 
     def test_commission_rate_must_be_below_one(self):
         for rate in (-0.01, 1.0, 1.01, float("inf"), float("nan")):
-            with self.subTest(rate=rate):
+                with self.assertRaisesRegex(ValueError, "commission_rate must be in \\[0, 1\\)"):
                 with self.assertRaisesRegex(ValueError, r"commission_rate must be in \\[0, 1\\)"):
                     VirtualPortfolio(10_000, commission_rate=rate)
         self.assertEqual(VirtualPortfolio(10_000, commission_rate=0.0).commission_rate, 0.0)
