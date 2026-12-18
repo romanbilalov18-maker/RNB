@@ -1,0 +1,156 @@
+name: RNB Historical Paper Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Daily candle history window (1-6 years)"
+        required: true
+        default: "5"
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+          - "6"
+      max_instruments:
+        description: "Maximum current-universe RUB shares (ignored as a cap only if tickers fit below it)"
+        required: true
+        default: "50"
+        type: string
+      tickers:
+        description: "Optional exact comma-separated ticker allowlist; blank selects alphabetically from current tradable RUB shares"
+        required: false
+        default: ""
+        type: string
+      initial_balance:
+        description: "Virtual starting balance (RUB)"
+        required: true
+        default: "100000"
+        type: string
+      commission_rate:
+        description: "Commission per side as a fraction (0.0005 = 0.05%)"
+        required: true
+        default: "0.0005"
+        type: string
+      reserve_rate:
+        description: "Protected share of positive realized P/L (0-1)"
+        required: true
+        default: "0.7"
+        type: string
+      risk_budget_percent:
+        description: "Portfolio stop-loss risk budget (%)"
+        required: true
+        default: "1.0"
+        type: string
+      take_profit_percent:
+        description: "Take Profit (%)"
+        required: true
+        default: "0.15"
+        type: string
+      minimum_net_return_percent:
+        description: "Minimum expected net return after costs (%)"
+        required: true
+        default: "0.0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rnb-historical-paper-backtest
+  cancel-in-progress: false
+
+jobs:
+  collect-and-replay:
+    name: Collect T-Invest candles and replay virtual portfolio
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install T-Invest SDK
+        run: |
+          python -m pip install --upgrade pip --retries 1 --timeout 30
+          python -m pip install --retries 2 --timeout 30 -r requirements.txt
+          python -c "from t_tech.invest import Client, CandleInterval; print('TINVEST_SDK_IMPORT_OK')"
+
+      - name: Verify read-only market-data token
+        env:
+          INVEST_TOKEN: ${{ secrets.INVEST_TOKEN }}
+        run: |
+          if [ -z "$INVEST_TOKEN" ]; then
+            echo "ERROR: GitHub secret INVEST_TOKEN is empty or missing."
+            exit 1
+          fi
+          echo "INVEST_TOKEN_CONFIGURED=1"
+          echo "API_SCOPE=MARKET_DATA_READ_ONLY_FROM_THIS_WORKFLOW"
+          echo "LIVE_ORDERS_SUBMITTED=False"
+
+      - name: Collect completed daily candles
+        env:
+          INVEST_TOKEN: ${{ secrets.INVEST_TOKEN }}
+        run: |
+          mkdir -p data
+          python -m bot.collect_historical_data \
+            --years "${{ inputs.years }}" \
+            --max-instruments "${{ inputs.max_instruments }}" \
+            --tickers "${{ inputs.tickers }}" \
+            --output data/level_01_history.csv
+
+      - name: Run historical virtual portfolio replay
+        run: |
+          python -m bot.historical_portfolio_backtest \
+            --csv data/level_01_history.csv \
+            --initial-balance "${{ inputs.initial_balance }}" \
+            --commission-rate "${{ inputs.commission_rate }}" \
+            --reserve-rate "${{ inputs.reserve_rate }}" \
+            --risk-budget-percent "${{ inputs.risk_budget_percent }}" \
+            --take-profit-percent "${{ inputs.take_profit_percent }}" \
+            --minimum-net-return-percent "${{ inputs.minimum_net_return_percent }}" \
+            --output data/historical_portfolio_report.json
+
+      - name: Print compact replay summary
+        if: always()
+        run: |
+          if [ -f data/historical_portfolio_report.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/historical_portfolio_report.json").read_text(encoding="utf-8"))
+          p = report["portfolio"]
+          print("EXECUTION_MODE=VIRTUAL_ONLY")
+          print(f"SYMBOLS={report['dataset']['symbols']} CANDLE_ROWS={report['dataset']['candle_rows']}")
+          print(f"DATE_RANGE={report['dataset']['start']}..{report['dataset']['end']}")
+          print(f"FINAL_EQUITY={p['final_equity']}")
+          print(f"REALIZED_PNL={p['realized_pnl']:.2f} COMMISSIONS={p['commissions']:.2f}")
+          print(f"SPENDABLE_CASH={p['spendable_cash']:.2f} PROTECTED_RESERVE={p['protected_cash']:.2f}")
+          print(f"TRADES={p['total_trades']} BUYS={p['buy_trades']} SELLS={p['sell_trades']}")
+          print(f"MAX_DRAWDOWN={p['max_drawdown']}")
+          print(f"ACCOUNTING_RECONCILIATION={p['accounting_reconciliation']}")
+          print("LIVE_ORDERS_SUBMITTED=False")
+          PY
+          fi
+
+      - name: Upload historical dataset and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rnb-historical-paper-backtest-${{ github.run_id }}
+          path: |
+            data/level_01_history.csv
+            data/level_01_history.csv.coverage.json
+            data/level_01_history.csv.manifest.json
+            data/historical_portfolio_report.json
+          if-no-files-found: warn
+          retention-days: 30
