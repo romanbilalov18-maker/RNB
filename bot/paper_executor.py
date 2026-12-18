@@ -287,18 +287,26 @@ class PaperExecutor:
             self.estimated_slippage_bps / 10_000.0
             if historical_execution else 0.0
         )
+        historical_half_spread_rate = (
+            self.fallback_spread_pct / 2.0
+            if historical_execution else 0.0
+        )
+        historical_entry_cost_rate = (
+            historical_slippage_rate + historical_half_spread_rate
+        )
+        historical_exit_cost_rate = historical_entry_cost_rate
         if (
-            not math.isfinite(historical_slippage_rate)
-            or historical_slippage_rate < 0.0
-            or historical_slippage_rate >= 1.0
+            not math.isfinite(historical_entry_cost_rate)
+            or historical_entry_cost_rate < 0.0
+            or historical_entry_cost_rate >= 1.0
         ):
-            raise ValueError("historical slippage must be finite and below 10000 bps")
+            raise ValueError("historical slippage plus half-spread must be finite and below 100%")
         sizing_prices = dict(scan.current_prices)
-        if historical_slippage_rate:
+        if historical_entry_cost_rate:
             for ticker, raw_price in scan.current_prices.items():
                 price = market_price_number(raw_price)
                 if price is not None and price > 0:
-                    sizing_prices[ticker] = price * (1.0 + historical_slippage_rate)
+                    sizing_prices[ticker] = price * (1.0 + historical_entry_cost_rate)
         active_tickers = getattr(scan, "active_trading_tickers", None)
         active_analyses = {
             ticker: analysis
@@ -425,10 +433,10 @@ class PaperExecutor:
             fill_price, reason = protective_exit
             execution_prices[ticker] = fill_price
             ohlc_exit_reasons[ticker] = reason
-        if historical_slippage_rate:
+        if historical_exit_cost_rate:
             execution_prices = {
                 ticker: (
-                    price * (1.0 - historical_slippage_rate)
+                    price * (1.0 - historical_exit_cost_rate)
                     if market_price_number(price) is not None
                     and market_price_number(price) > 0
                     else price
