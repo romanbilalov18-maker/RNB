@@ -156,6 +156,21 @@ def evaluate_walk_forward(observations, train_fraction: float = 0.6) -> dict:
         }
     train_size = int(len(observations) * train_fraction)
     raw_train, test = observations[:train_size], observations[train_size:]
+    if not test:
+        return {
+            "status": "insufficient_data",
+            "reason": "no matured forecast observations remain for a holdout set",
+            "train_count": 0,
+            "raw_train_count": len(raw_train),
+            "purged_train_count": len(raw_train),
+            "test_count": 0,
+            "forecast_observation_count": len(observations),
+            "excluded_non_forecast_count": excluded_non_forecast_count,
+            "purging_applied": True,
+            "chronology_verified": chronology_verified,
+            "weights_learned_on_train_only": True,
+            "calibrators_learned_on_train_only": True,
+        }
     # Purge training labels whose forward outcome reaches the holdout period.
     # The features were recorded at decision time, but a 3-session label may
     # mature after a later holdout decision; that label is not yet knowable at
