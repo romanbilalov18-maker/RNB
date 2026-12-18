@@ -5,8 +5,8 @@ import tempfile
 import unittest
 
 from bot.historical_portfolio_backtest import (
-    _build_open_position_report, load_dataset, run_scenario_comparison,
-    run_learning_feedback_comparison,
+    _build_open_position_report, _risk_adjusted_metrics_diagnostic,
+    load_dataset, run_scenario_comparison, run_learning_feedback_comparison,
 )
 from unittest.mock import patch
 from bot.virtual_portfolio import VirtualPortfolio
@@ -249,6 +249,30 @@ class HistoricalPortfolioDatasetTests(unittest.TestCase):
         self.assertEqual(comparison["delta_learning_minus_baseline"]["final_equity"], 150.0)
         self.assertEqual(comparison["delta_learning_minus_baseline"]["total_trades"], 1)
         self.assertIn("diagnostic_only", comparison["forecast_ev_and_bayesian_confidence"])
+
+
+    def test_risk_adjusted_metrics_are_withheld_without_verified_session_cadence(self):
+        from types import SimpleNamespace
+
+        curve = [
+            SimpleNamespace(equity=1000.0),
+            SimpleNamespace(equity=None),
+            SimpleNamespace(equity=1010.0),
+        ]
+
+        metrics = _risk_adjusted_metrics_diagnostic(curve)
+
+        self.assertEqual(metrics["status"], "unavailable")
+        self.assertIsNone(metrics["sharpe_ratio"])
+        self.assertIsNone(metrics["sortino_ratio"])
+        self.assertIsNone(metrics["annualized_return_pct"])
+        self.assertEqual(metrics["observation_count"], 3)
+        self.assertEqual(metrics["complete_equity_observations"], 2)
+        self.assertEqual(metrics["incomplete_equity_observations"], 1)
+        self.assertIsNone(metrics["periods_per_year"])
+        self.assertFalse(metrics["verified_exchange_session_calendar"])
+        self.assertIn("equal trading-period spacing cannot be established", metrics["reason"])
+
 
 
 if __name__ == "__main__":
