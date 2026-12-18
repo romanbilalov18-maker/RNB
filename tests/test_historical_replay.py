@@ -718,7 +718,7 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertTrue(all(value == 3 for value in observed_horizons))
 
 
-def test_execution_open_and_ohlc_survive_strategy_analyzer_failure_for_held_position(self):
+    def test_execution_open_and_ohlc_survive_strategy_analyzer_failure_for_held_position(self):
         import bot.stock_analysis as analysis_module
         import bot.intelligence.integration as integration_module
         from bot.paper_executor import PaperExecutor
