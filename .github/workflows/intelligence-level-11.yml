@@ -18,6 +18,10 @@ on:
     paths:
       - "bot/intelligence/levels/level_11/**"
       - "bot/intelligence/tests/levels/level_11/**"
+      - "bot/decision_audit.py"
+      - "tests/test_l11_walk_forward.py"
+      - "tests/test_level_11_learning.py"
+      - "tests/test_decision_audit.py"
       - ".github/workflows/intelligence-level-11.yml"
   workflow_dispatch:
 
