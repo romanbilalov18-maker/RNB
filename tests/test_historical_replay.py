@@ -377,7 +377,7 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(breakdown["L11.learning_confidence"], 0.0)
         self.assertEqual(breakdown["L14.data_reliability"], 0.7)
 
-    def test_historical_scan_builds_market_benchmark_from_observed_cycle_returns(self):
+    def test_historical_scan_market_benchmark_excludes_current_open_gap(self):
         import bot.stock_analysis as analysis_module
         import bot.intelligence.integration as integration_module
 
@@ -403,17 +403,17 @@ class HistoricalReplayTests(unittest.TestCase):
             "AAA": [
                 SimpleNamespace(time=start + timedelta(days=0), open=100, close=100),
                 SimpleNamespace(time=start + timedelta(days=1), open=102, close=101),
-                SimpleNamespace(time=start + timedelta(days=2), open=102, close=102),
+                SimpleNamespace(time=start + timedelta(days=2), open=150, close=102),
             ],
             "BBB": [
                 SimpleNamespace(time=start + timedelta(days=0), open=100, close=100),
                 SimpleNamespace(time=start + timedelta(days=1), open=101, close=100),
-                SimpleNamespace(time=start + timedelta(days=2), open=101, close=101),
+                SimpleNamespace(time=start + timedelta(days=2), open=70, close=101),
             ],
             "CCC": [
                 SimpleNamespace(time=start + timedelta(days=0), open=100, close=100),
                 SimpleNamespace(time=start + timedelta(days=1), open=99, close=100),
-                SimpleNamespace(time=start + timedelta(days=2), open=99, close=99),
+                SimpleNamespace(time=start + timedelta(days=2), open=120, close=99),
             ],
         }
 
@@ -434,14 +434,15 @@ class HistoricalReplayTests(unittest.TestCase):
                 sectors_by_ticker={ticker: "technology" for ticker in bars_by_ticker},
             ))
 
-        # The first two bars establish the required analysis history; the
-        # third bar supplies the execution opens measured against the second
-        # bar's completed closes.
+        # The third bar's extreme opens are execution-only. The benchmark
+        # must use the two prior completed closes, so changing today's open
+        # cannot change the signal context used for an order at that open.
         scan = cycles[-1].scan
-        expected_returns = (102 / 101 - 1, 101 / 100 - 1, 99 / 100 - 1)
+        expected_returns = (101 / 100 - 1, 100 / 100 - 1, 100 / 100 - 1)
         self.assertAlmostEqual(scan.market_return, sum(expected_returns) / 3)
-        self.assertAlmostEqual(scan.market_breadth, 2 / 3)
+        self.assertAlmostEqual(scan.market_breadth, 1 / 3)
         self.assertEqual(scan.market_sample_count, 3)
+        self.assertEqual(scan.current_prices, {"AAA": 150.0, "BBB": 70.0, "CCC": 120.0})
 
     def test_historical_cycles_carry_explicit_sector_metadata_into_scan(self):
         import bot.stock_analysis as analysis_module
