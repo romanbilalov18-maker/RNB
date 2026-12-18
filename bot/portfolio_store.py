@@ -394,9 +394,12 @@ class SQLitePortfolioStore:
     def seed_legacy_committed_cycles(self, cycle_ids: set[str]) -> None:
         """Baseline pre-protocol audit history once during migration."""
         with self._connect() as db:
-            existing = db.execute("SELECT COUNT(*) FROM committed_cycles").fetchone()[0]
-            if existing:
-                return
+            # The migration may encounter a partially populated marker table
+            # (for example, a cycle was committed before tracking was marked
+            # initialized). Merge the complete pre-existing audit history into
+            # the baseline instead of treating any marker as proof that the
+            # migration finished; otherwise startup would delete legacy L11 data
+            # as orphan audit cycles.
             db.executemany(
                 "INSERT OR IGNORE INTO committed_cycles (cycle_id, committed_at) VALUES (?, ?)",
                 [(cycle_id, "legacy-baseline") for cycle_id in sorted(cycle_ids)],
