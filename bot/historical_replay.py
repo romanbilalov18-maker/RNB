@@ -312,24 +312,32 @@ def iter_historical_cycles(
         }
         candidates = [item for item in ranked if item.ticker in buyable]
 
-        # Historical sector/market intelligence needs a same-cycle benchmark.
-        # Build it only from observed next-bar opens and prior completed closes;
-        # never substitute missing returns or use the current candle's close.
+        # Historical sector/market intelligence must be known before the
+        # current bar opens. Use only the two latest completed closes already
+        # in history; the current bar's open is execution-only and must not
+        # influence the signal that is filled at that same open.
         import math
         observed_returns = []
-        for ticker, current_price in prices.items():
-            previous_price = previous_closes.get(ticker)
+        for ticker, completed_bars in history.items():
+            if len(completed_bars) < 2:
+                continue
+            latest_completed_close = _number(
+                getattr(completed_bars[-1], "close", None)
+            )
+            prior_completed_close = _number(
+                getattr(completed_bars[-2], "close", None)
+            )
             if (
-                isinstance(current_price, (int, float))
-                and not isinstance(current_price, bool)
-                and math.isfinite(current_price)
-                and current_price > 0
-                and isinstance(previous_price, (int, float))
-                and not isinstance(previous_price, bool)
-                and math.isfinite(previous_price)
-                and previous_price > 0
+                latest_completed_close is not None
+                and prior_completed_close is not None
+                and math.isfinite(latest_completed_close)
+                and math.isfinite(prior_completed_close)
+                and latest_completed_close > 0
+                and prior_completed_close > 0
             ):
-                observed_returns.append(current_price / previous_price - 1.0)
+                observed_returns.append(
+                    latest_completed_close / prior_completed_close - 1.0
+                )
         market_return = (
             sum(observed_returns) / len(observed_returns)
             if observed_returns else None
