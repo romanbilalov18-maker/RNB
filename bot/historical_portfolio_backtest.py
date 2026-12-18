@@ -185,6 +185,50 @@ def load_dataset(
 
 
 
+
+def _dataset_candle_coverage_diagnostics(candles_by_ticker):
+    """Describe observed date gaps without assuming an exchange calendar."""
+    from zoneinfo import ZoneInfo
+
+    coverage = {}
+    for ticker, candles in sorted(candles_by_ticker.items()):
+        dates = sorted({
+            candle.time.astimezone(ZoneInfo("Europe/Moscow")).date()
+            for candle in candles
+            if isinstance(getattr(candle, "time", None), datetime)
+            and candle.time.tzinfo is not None
+            and candle.time.utcoffset() is not None
+        })
+        gaps = []
+        for previous, current in zip(dates, dates[1:]):
+            calendar_days = (current - previous).days
+            if calendar_days > 1:
+                gaps.append({
+                    "after": previous.isoformat(),
+                    "before": current.isoformat(),
+                    "calendar_days_between_observations": calendar_days,
+                    "intervening_calendar_days": calendar_days - 1,
+                })
+        coverage[ticker] = {
+            "observed_candle_count": len(candles),
+            "first_observed_session_date": dates[0].isoformat() if dates else None,
+            "last_observed_session_date": dates[-1].isoformat() if dates else None,
+            "observed_calendar_date_gap_count": len(gaps),
+            "largest_calendar_days_between_observations": max(
+                (item["calendar_days_between_observations"] for item in gaps),
+                default=None,
+            ),
+            "observed_calendar_date_gaps": gaps,
+        }
+    return {
+        "by_ticker": coverage,
+        "interpretation": (
+            "Calendar-date gaps are descriptive only. Weekends, exchange holidays, "
+            "suspensions, and missing broker candles cannot be distinguished without "
+            "a verified historical exchange-session calendar."
+        ),
+    }
+
 def _build_open_position_report(portfolio, market_prices, equity_curve):
     """Report every remaining holding without inventing marks for missing quotes."""
     performance = {
@@ -353,6 +397,7 @@ def run_replay(
             "end": manifest.get("sample_end"),
             "selection_method": manifest.get("selection_method"),
             "universe_filter": sorted(candles) if tickers is not None else None,
+            "candle_coverage_diagnostics": _dataset_candle_coverage_diagnostics(candles),
         },
         "settings": {
             "initial_balance": initial_balance,
