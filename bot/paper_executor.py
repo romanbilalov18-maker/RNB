@@ -189,9 +189,9 @@ class PaperExecutor:
             isinstance(commission_rate, bool)
             or not isinstance(commission_rate, (int, float))
             or not math.isfinite(commission_rate)
-            or not 0.0 <= commission_rate <= 1.0
+            or not 0.0 <= commission_rate < 1.0
         ):
-            raise ValueError("commission_rate is outside valid range")
+            raise ValueError("commission_rate must be in [0, 1)")
         loss_rate_after_commission = (
             stop_loss_pct
             + 2.0 * commission_rate
@@ -271,6 +271,14 @@ class PaperExecutor:
         execution_time = as_of or datetime.now(timezone.utc)
         if execution_time.tzinfo is None or execution_time.utcoffset() is None:
             raise ValueError("as_of must be timezone-aware")
+        commission_rate = getattr(portfolio, "commission_rate", None)
+        if (
+            isinstance(commission_rate, bool)
+            or not isinstance(commission_rate, (int, float))
+            or not math.isfinite(commission_rate)
+            or not 0.0 <= commission_rate < 1.0
+        ):
+            raise ValueError("portfolio commission_rate must be in [0, 1)")
         active_tickers = getattr(scan, "active_trading_tickers", None)
         active_analyses = {
             ticker: analysis
