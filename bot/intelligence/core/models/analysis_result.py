@@ -28,3 +28,8 @@ class AnalyzerResult:
             or not 0.0 <= self.confidence <= 1.0
         ):
             raise ValueError("confidence must be a finite number between 0 and 1")
+
+    @property
+    def metadata(self) -> Dict[str, Any]:
+        """Backward-compatible alias for analyzer metric metadata."""
+        return self.metrics

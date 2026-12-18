@@ -14,6 +14,13 @@ def analyze(snapshot: MarketSnapshot) -> tuple[AnalyzerResult, ...]:
     return tuple(module.analyze(snapshot) for module in ANALYZERS)
 
 
+class Level1Engine:
+    """Compatibility class wrapper for the Level 1 analyze API."""
+
+    def analyze(self, snapshot: MarketSnapshot) -> tuple[AnalyzerResult, ...]:
+        return analyze(snapshot)
+
+
 def alpha_results(results: tuple[AnalyzerResult, ...]) -> tuple[AnalyzerResult, ...]:
     """Return only observed directional inputs; risk and data-quality stay separate."""
     return tuple(

@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 from bot.intelligence.integration import build_market_snapshot
+from bot.intelligence.core.models.market_snapshot import MarketSnapshot
 from bot.intelligence.levels.level_04.historical_backtest import (
     build_market_regime_by_date,
     evaluate_pressure_history,
@@ -14,6 +15,59 @@ from bot.intelligence.levels.level_12.historical_anomaly_backtest import evaluat
 from bot.intelligence.pipeline.intelligence_pipeline import IntelligencePipeline
 from bot.live_runner import LiveMarketRunner
 from bot.tinvest_client import TInvestClient
+
+
+def _quotation(value):
+    units = getattr(value, "units", None)
+    nano = getattr(value, "nano", None)
+    if units is None:
+        return float(value)
+    return float(units) + float(nano or 0) / 1_000_000_000
+
+
+def _build_snapshot(analysis, current_price, previous_price, lot_size, candle=None):
+    """Build a MarketSnapshot from a stock analysis and optional latest candle."""
+    open_price = high_price = low_price = close_price = None
+    candle_volume = candle_range = close_position = volume_ratio = None
+    if candle is not None:
+        values = {
+            name: getattr(candle, name, None)
+            for name in ("open", "high", "low", "close")
+        }
+        if all(value is not None for value in values.values()):
+            open_price = _quotation(values["open"])
+            high_price = _quotation(values["high"])
+            low_price = _quotation(values["low"])
+            close_price = _quotation(values["close"])
+            candle_volume = float(getattr(candle, "volume", 0) or 0)
+            if close_price > 0 and high_price >= low_price:
+                candle_range = (high_price - low_price) / close_price
+            if high_price > low_price:
+                close_position = (close_price - low_price) / (high_price - low_price)
+            average_volume = getattr(analysis, "average_volume", None)
+            if isinstance(average_volume, (int, float)) and average_volume > 0:
+                volume_ratio = candle_volume / average_volume
+
+    average_volume = getattr(analysis, "average_volume", None)
+    return MarketSnapshot(
+        symbol=analysis.ticker,
+        price=float(current_price),
+        previous_price=float(previous_price),
+        volume=candle_volume,
+        average_volume=float(average_volume) if isinstance(average_volume, (int, float)) else None,
+        volatility=getattr(analysis, "volatility", None),
+        momentum=getattr(analysis, "momentum", None),
+        liquidity=0.75,
+        open_price=open_price,
+        high_price=high_price,
+        low_price=low_price,
+        close_price=close_price,
+        candle_volume=candle_volume,
+        candle_range=candle_range,
+        close_position=close_position,
+        volume_ratio=volume_ratio,
+        lot_size=int(lot_size),
+    )
 
 
 def run_real_market_intelligence(token: str, limit: int = 10, include_scan_metadata: bool = False) -> list:

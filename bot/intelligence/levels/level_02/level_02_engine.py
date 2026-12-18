@@ -1,6 +1,7 @@
 from bot.intelligence.core.models.analysis_result import AnalyzerResult
 from bot.intelligence.core.models.market_snapshot import MarketSnapshot
 from bot.intelligence.levels.level_01.models.level_01_result import Level1Result
+from bot.intelligence.levels.level_01.level_01_engine import aggregate as aggregate_level_1, alpha_results
 from .analyzers import momentum_structure, price_structure, relative_strength, signal_conflict, trend, volume_flow
 from .models.level_02_result import Level2Result
 
@@ -9,8 +10,48 @@ ANALYZERS = (trend, momentum_structure, volume_flow, price_structure, relative_s
 WEIGHTS = (0.20, 0.18, 0.18, 0.16, 0.14, 0.14)
 
 
+class Level2Engine:
+    """Compatibility class wrapper for Level 2 analysis."""
+
+    def analyze(self, snapshot: MarketSnapshot, level1: Level1Result) -> Level2Result:
+        return analyze(snapshot, level1)
+
+
 def analyze(snapshot: MarketSnapshot, level1: Level1Result) -> Level2Result:
     """Analyze the snapshot using Level 1 evidence while preserving missingness."""
+    if not isinstance(level1, Level1Result):
+        if isinstance(level1, (tuple, list)):
+            level1_results = tuple(
+                result for result in level1 if isinstance(result, AnalyzerResult)
+            )
+            observed = alpha_results(level1_results)
+            confidence = (
+                sum(result.confidence for result in observed) / len(observed)
+                if observed else 0.0
+            )
+            consistency = (
+                1.0 - (
+                    max(result.score for result in observed)
+                    - min(result.score for result in observed)
+                )
+                if observed else 0.0
+            )
+            level1 = Level1Result(
+                symbol=snapshot.symbol,
+                score=aggregate_level_1(level1_results),
+                confidence=max(0.0, min(1.0, confidence)),
+                consistency=max(0.0, min(1.0, consistency)),
+                analyzer_results=level1_results,
+                warnings=tuple(
+                    dict.fromkeys(
+                        warning
+                        for result in level1_results
+                        for warning in result.warnings
+                    )
+                ),
+            )
+        else:
+            raise TypeError("level1 must be a Level1Result or tuple of AnalyzerResult values")
     if level1.symbol != snapshot.symbol:
         raise ValueError(
             f"Level 1 symbol {level1.symbol!r} does not match snapshot symbol {snapshot.symbol!r}"

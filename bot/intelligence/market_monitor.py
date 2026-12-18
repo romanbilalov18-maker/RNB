@@ -119,7 +119,7 @@ def run_monitor(
             "active_session_count": scan_metadata.get("active_session_count"),
             "monitor_analyzed_count": scan_metadata.get("monitor_analyzed_count", len(normalized_results)),
             "monitor_limit": scan_metadata.get("monitor_limit", limit),
-            "scope": scan_metadata.get("scope", "instruments returned by current read-only monitor scan; not the full historical market universe"),
+            "scope": "instruments returned by current read-only monitor scan; not the full historical market universe",
         }
         # Validate and serialize the entire cycle before appending either file.
         # This prevents an invalid later instrument from leaving a partial cycle.
