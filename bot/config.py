@@ -60,8 +60,8 @@ class Config:
 
         if balance <= 0:
             raise ValueError("VIRTUAL_INITIAL_BALANCE must be positive")
-        if commission < 0:
-            raise ValueError("VIRTUAL_COMMISSION_RATE must not be negative")
+        if not 0.0 <= commission < 1.0:
+            raise ValueError("VIRTUAL_COMMISSION_RATE must be in [0, 1)")
         if take_profit < 0.15:
             raise ValueError("TAKE_PROFIT_PERCENT must be at least 0.15%")
         if not 0.0 <= reserve_rate <= 1.0:
