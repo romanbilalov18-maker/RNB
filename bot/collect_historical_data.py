@@ -16,7 +16,7 @@ import time as time_module
 
 
 DATA_SOURCE = "T-Invest API"
-MAX_DAILY_HISTORY_DAYS = 6 * 365
+MAX_DAILY_HISTORY_DAYS = 6 * 366
 DEFAULT_HISTORY_YEARS = 5
 DEFAULT_MAX_INSTRUMENTS = 50
 CSV_FIELDS = ("timestamp", "symbol", "open", "high", "low", "close", "volume")
@@ -42,8 +42,13 @@ def _validate_range(start: datetime, end: datetime) -> None:
         raise ValueError("start must be earlier than end")
     if end - start <= timedelta(days=1):
         raise ValueError("daily candle request range must exceed one day")
-    if end - start > timedelta(days=MAX_DAILY_HISTORY_DAYS):
-        raise ValueError("T-Invest daily candle request range must not exceed six years")
+    try:
+        latest_allowed_date = start.date().replace(year=start.year + 6)
+    except ValueError:
+        # A February 29 start has no same calendar date six years later.
+        latest_allowed_date = start.date().replace(year=start.year + 6, day=28)
+    if end.date() > latest_allowed_date:
+        raise ValueError("T-Invest daily candle request range must not exceed six calendar years")
 
 
 def _verified_candle_rows(ticker: str, raw_candles) -> tuple[list[dict], int, int]:
