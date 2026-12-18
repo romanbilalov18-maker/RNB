@@ -84,6 +84,17 @@ def _parse_decision_time(value: str) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def _matured_forecast_observations(observations):
+    """Exclude realized trades and noncanonical horizons from forecast validation."""
+    rows = tuple(observations)
+    forecasts = tuple(
+        item for item in rows
+        if getattr(item, "realized_trade_return", None) is None
+        and getattr(item, "outcome_horizon_sessions", None) == 3
+    )
+    return forecasts, len(rows) - len(forecasts)
+
+
 def _prepare_chronological_observations(observations):
     observations = tuple(observations)
     timestamps = [getattr(item, "decision_time", None) for item in observations]
@@ -99,6 +110,11 @@ def _prepare_chronological_observations(observations):
     target_dates = [_target_date(getattr(item, "outcome_target_date", None)) for item in observations]
     if any(value is None for value in target_dates):
         return observations, False, "outcome target dates are missing or invalid"
+    market_timezone = ZoneInfo("Europe/Moscow")
+    for decision_time, target_date in zip(parsed, target_dates):
+        decision_date = decision_time.astimezone(market_timezone).date()
+        if target_date <= decision_date:
+            return observations, False, "forecast target date must be after its decision market date"
     ordered = tuple(
         item for _, item in sorted(zip(parsed, observations), key=lambda pair: pair[0])
     )
@@ -120,6 +136,7 @@ def evaluate_walk_forward(observations, train_fraction: float = 0.6) -> dict:
     This tests whether historical L1-L15 score profiles predict correctness. It does
     not simulate portfolio P&L or change live trading decisions.
     """
+    observations, excluded_non_forecast_count = _matured_forecast_observations(observations)
     observations, chronology_verified, chronology_error = _prepare_chronological_observations(observations)
     if not 0.0 < train_fraction < 1.0:
         raise ValueError("train_fraction must be between 0 and 1")
@@ -131,6 +148,8 @@ def evaluate_walk_forward(observations, train_fraction: float = 0.6) -> dict:
             "raw_train_count": 0,
             "purged_train_count": 0,
             "test_count": len(observations),
+            "forecast_observation_count": len(observations),
+            "excluded_non_forecast_count": excluded_non_forecast_count,
             "chronology_verified": False,
             "weights_learned_on_train_only": True,
             "calibrators_learned_on_train_only": True,
@@ -150,6 +169,8 @@ def evaluate_walk_forward(observations, train_fraction: float = 0.6) -> dict:
             "raw_train_count": len(raw_train),
             "purged_train_count": len(raw_train),
             "test_count": len(test),
+            "forecast_observation_count": len(observations),
+            "excluded_non_forecast_count": excluded_non_forecast_count,
             "purging_applied": True,
             "chronology_verified": False,
             "weights_learned_on_train_only": True,
@@ -170,6 +191,8 @@ def evaluate_walk_forward(observations, train_fraction: float = 0.6) -> dict:
             "raw_train_count": len(raw_train),
             "purged_train_count": purged_train_count,
             "test_count": len(test),
+            "forecast_observation_count": len(observations),
+            "excluded_non_forecast_count": excluded_non_forecast_count,
             "purging_applied": True,
             "chronology_verified": chronology_verified,
             "weights_learned_on_train_only": True,
@@ -216,6 +239,8 @@ def evaluate_walk_forward(observations, train_fraction: float = 0.6) -> dict:
         "raw_train_count": len(raw_train),
         "purged_train_count": purged_train_count,
         "test_count": len(test),
+        "forecast_observation_count": len(observations),
+        "excluded_non_forecast_count": excluded_non_forecast_count,
         "purging_applied": boundary_time is not None,
         "chronology_verified": chronology_verified,
         "weights_learned_on_train_only": True,
@@ -239,6 +264,7 @@ def evaluate_walk_forward(observations, train_fraction: float = 0.6) -> dict:
 
 def evaluate_multiple_windows(observations, window_count: int = 3, min_test_size: int = 10) -> dict:
     """Evaluate expanding, chronological holdout windows with disjoint test slices."""
+    observations, excluded_non_forecast_count = _matured_forecast_observations(observations)
     observations, chronology_verified, chronology_error = _prepare_chronological_observations(observations)
     if chronology_error:
         return {
@@ -246,6 +272,8 @@ def evaluate_multiple_windows(observations, window_count: int = 3, min_test_size
             "reason": chronology_error,
             "requested_windows": window_count,
             "evaluated_windows": 0,
+            "forecast_observation_count": len(observations),
+            "excluded_non_forecast_count": excluded_non_forecast_count,
             "windows": [],
             "chronology_verified": False,
             "deployment_allowed": False,
@@ -275,6 +303,8 @@ def evaluate_multiple_windows(observations, window_count: int = 3, min_test_size
             "reason": "at least two valid chronological holdout windows are required",
             "requested_windows": window_count,
             "evaluated_windows": len(windows),
+            "forecast_observation_count": len(observations),
+            "excluded_non_forecast_count": excluded_non_forecast_count,
             "windows": windows,
             "deployment_allowed": False,
             "chronology_verified": chronology_verified,
@@ -315,6 +345,8 @@ def evaluate_multiple_windows(observations, window_count: int = 3, min_test_size
         "status": "evaluated",
         "requested_windows": window_count,
         "evaluated_windows": len(windows),
+        "forecast_observation_count": len(observations),
+        "excluded_non_forecast_count": excluded_non_forecast_count,
         "test_size_per_window": test_size,
         "windows": windows,
         "summary": summary,
