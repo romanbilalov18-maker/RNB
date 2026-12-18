@@ -75,8 +75,8 @@ class VirtualPortfolio:
                 raise ValueError(f"{name} must be a finite number")
         if self.initial_balance <= 0:
             raise ValueError("initial_balance must be positive")
-        if self.commission_rate < 0:
-            raise ValueError("commission_rate must not be negative")
+        if not 0.0 <= self.commission_rate < 1.0:
+            raise ValueError("commission_rate must be in [0, 1)")
         if not 0.0 <= self.profit_reserve_rate <= 1.0:
             raise ValueError("profit_reserve_rate must be between 0 and 1")
         if self.protected_cash < 0:
