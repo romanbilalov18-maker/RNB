@@ -65,9 +65,15 @@ class TestConfigValidation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be positive"):
             self._load(VIRTUAL_INITIAL_BALANCE="0")
 
-    def test_rejects_negative_commission(self):
-        with self.assertRaisesRegex(ValueError, "must not be negative"):
-            self._load(VIRTUAL_COMMISSION_RATE="-0.01")
+    def test_rejects_commission_outside_zero_to_one_exclusive(self):
+        for value in ("-0.01", "1", "1.01"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "VIRTUAL_COMMISSION_RATE must be in \\[0, 1\\)"):
+                    self._load(VIRTUAL_COMMISSION_RATE=value)
+
+    def test_accepts_commission_at_valid_boundaries(self):
+        self.assertEqual(self._load(VIRTUAL_COMMISSION_RATE="0").commission_rate, 0.0)
+        self.assertEqual(self._load(VIRTUAL_COMMISSION_RATE="0.999999").commission_rate, 0.999999)
 
     def test_rejects_reserve_rate_outside_zero_to_one(self):
         for value in ("-0.01", "1.01"):
