@@ -79,6 +79,8 @@ def load_dataset(
     }
     candles: dict[str, list[object]] = {}
     seen = set()
+    source_timestamps: dict[str, list[str]] = {}
+    source_row_count = 0
     with csv_path.open("r", newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         required = {"timestamp", "symbol", "open", "high", "low", "close", "volume"}
@@ -88,6 +90,9 @@ def load_dataset(
             ticker = str(row["symbol"] or "").strip().upper()
             if not ticker:
                 raise ValueError(f"CSV line {line_number}: empty ticker")
+            timestamp_text = str(row["timestamp"] or "").strip()
+            if not timestamp_text:
+                raise ValueError(f"CSV line {line_number}: empty timestamp")
             try:
                 stamp = datetime.fromisoformat(str(row["timestamp"]).replace("Z", "+00:00"))
                 values = {key: float(row[key]) for key in ("open", "high", "low", "close", "volume")}
@@ -107,10 +112,46 @@ def load_dataset(
             if key in seen:
                 raise ValueError(f"CSV line {line_number}: duplicate ticker/timestamp")
             seen.add(key)
+            source_row_count += 1
+            source_timestamps.setdefault(ticker, []).append(timestamp_text)
             # The exporter only writes candles returned by the broker completion
             # verifier; preserve that provenance for ATR and position-health checks.
             candles.setdefault(ticker, []).append(
                 SimpleNamespace(time=stamp, is_complete=True, **values)
+            )
+
+    if source_row_count == 0:
+        raise ValueError("T-Invest historical dataset contains no candle rows")
+
+    # The manifest is part of the evidence trail shown in the final report.
+    # Verify its counts and per-symbol ranges against the actual CSV instead
+    # of trusting stale or manually edited sidecar metadata.
+    expected_symbols = {
+        ticker: {
+            "rows": len(timestamps),
+            "start": min(timestamps),
+            "end": max(timestamps),
+        }
+        for ticker, timestamps in sorted(source_timestamps.items())
+    }
+    manifest_checks = {
+        "row_count": source_row_count,
+        "unique_symbol_timestamp_count": len(seen),
+        "duplicate_symbol_timestamp_count": 0,
+        "symbol_count": len(source_timestamps),
+        "symbols": expected_symbols,
+        "sample_start": min(
+            timestamp for values in source_timestamps.values() for timestamp in values
+        ),
+        "sample_end": max(
+            timestamp for values in source_timestamps.values() for timestamp in values
+        ),
+    }
+    for field, actual in manifest_checks.items():
+        if manifest.get(field) != actual:
+            raise ValueError(
+                f"Dataset manifest mismatch for {field}: "
+                f"expected {actual!r}, found {manifest.get(field)!r}"
             )
 
     if tickers is not None:
