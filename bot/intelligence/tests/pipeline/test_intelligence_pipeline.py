@@ -45,7 +45,7 @@ class IntelligencePipelineTests(unittest.TestCase):
 
     def test_pipeline_passes_learning_history(self):
         from bot.intelligence.levels.level_11.models.learning_observation import LearningObservation
-        obs=(LearningObservation(0.03,True,{"level_10":0.8},{"momentum":0.75},"trend"),)
+        obs=(LearningObservation(0.03,True,{"level_10":0.8},{"momentum":0.75},"trend", outcome_horizon_sessions=3),)
         result=IntelligencePipeline(obs).analyze(self.snapshot)
         self.assertEqual(result.level_11.sample_count,1); self.assertGreater(result.level_11.learning_confidence,0.0)
 

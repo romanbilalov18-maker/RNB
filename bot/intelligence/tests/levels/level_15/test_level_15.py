@@ -54,16 +54,24 @@ class TestLevel15(unittest.TestCase):
         result = analyze_learning_quality(no_observations)
         self.assertEqual(result.score, 0.0)
         self.assertEqual(result.confidence, 0.0)
-        self.assertIn("learning_evidence_unavailable", result.warnings)
+        self.assertIn("learning_evidence_below_minimum_samples", result.warnings)
 
     def test_learning_quality_uses_observed_sample_count(self):
-        observed = replace(self.inputs[2], sample_count=12, confidence=0.7,
-                           outcome_quality=0.8, level_effectiveness=0.6,
-                           analyzer_effectiveness=0.5, learning_confidence=0.9)
+        observed = replace(
+            self.inputs[2],
+            sample_count=20,
+            confidence=0.7,
+            analyzer_results=(
+                AnalyzerResult("outcome_quality", 0.8, 0.7),
+                AnalyzerResult("level_effectiveness", 0.6, 0.7),
+                AnalyzerResult("analyzer_effectiveness", 0.5, 0.7),
+                AnalyzerResult("learning_confidence", 0.9, 0.7),
+            ),
+        )
         result = analyze_learning_quality(observed)
         self.assertAlmostEqual(result.score, 0.7)
         self.assertEqual(result.confidence, 0.7)
-        self.assertEqual(result.metrics["sample_count"], 12)
+        self.assertEqual(result.metrics["sample_count"], 20)
 
     def test_result_rejects_nonfinite_and_boolean_metrics(self):
         base = dict(symbol="TEST", score=0.5, confidence=0.5, consistency=0.5,
