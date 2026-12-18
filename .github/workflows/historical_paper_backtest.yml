@@ -16,7 +16,7 @@ on:
           - "5"
           - "6"
       max_instruments:
-        description: "Maximum current-universe RUB shares (ignored as a cap only if tickers fit below it)"
+        description: "Maximum current-universe RUB shares; explicit ticker count must not exceed this value"
         required: true
         default: "50"
         type: string
