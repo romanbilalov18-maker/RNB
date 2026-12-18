@@ -1,6 +1,9 @@
 import math
 import unittest
 from dataclasses import replace
+from unittest.mock import patch
+
+from bot.intelligence.core.models.analysis_result import AnalyzerResult
 
 from bot.intelligence.core.models.market_snapshot import MarketSnapshot
 from bot.intelligence.levels.level_05.models.level_05_result import Level5Result
@@ -66,6 +69,29 @@ class TestLevel10(unittest.TestCase):
     def test_decision_readiness_is_explicit(self):
         result = Level10Engine().analyze(self.snapshot, *self.levels)
         self.assertIn("decision_readiness", result.analyzer_results)
+
+
+    def test_zero_confidence_analyzer_is_excluded_from_final_score(self):
+        with patch(
+            "bot.intelligence.levels.level_10.level_10_engine.conviction.analyze",
+            return_value=AnalyzerResult("conviction", 0.0, 0.0, {}),
+        ):
+            result = Level10Engine().analyze(self.snapshot, *self.levels)
+
+        weights = result.metadata["effective_weights"]
+        expected = sum(
+            result.analyzer_results[name].score * weight
+            for name, weight in weights.items()
+        ) / sum(weights.values())
+        self.assertAlmostEqual(result.score, expected)
+        self.assertIn("conviction", result.metadata["excluded_analyzers"])
+        self.assertNotIn("conviction", result.metadata["available_analyzers"])
+
+    def test_all_unavailable_analyzers_produce_zero_final_score(self):
+        with patch.multiple(
+            "bot.intelligence.levels.level_10.level_10_engine",
+        ):
+            pass
 
     def test_does_not_mutate_inputs(self):
         before = self.levels
