@@ -814,3 +814,23 @@ if __name__ == "__main__":
         self.assertEqual(len(result.shadow_expected_value_history), 1)
         self.assertFalse(result.shadow_expected_value["applied_to_trading"])
         self.assertEqual(len(portfolio.trades), before_trade_count)
+
+
+    def test_max_drawdown_is_withheld_when_any_equity_mark_is_missing(self):
+        portfolio = VirtualPortfolio(initial_balance=1000)
+        portfolio.buy(
+            "AAA", 1, 100,
+            timestamp=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        )
+        result = HistoricalReplay(portfolio, CapturingExecutor()).run([
+            _cycle(datetime(2025, 1, 2, tzinfo=timezone.utc), {}),
+            _cycle(datetime(2025, 1, 3, tzinfo=timezone.utc), {"AAA": 90.0}),
+        ])
+
+        self.assertEqual(result.final_equity, 990.0)
+        self.assertIsNone(result.max_drawdown)
+        self.assertIsNone(result.max_drawdown_pct)
+        self.assertIn(
+            "max_drawdown_unavailable_due_to_incomplete_mark_to_market",
+            result.warnings,
+        )
