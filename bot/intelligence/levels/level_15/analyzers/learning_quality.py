@@ -1,8 +1,9 @@
 from bot.intelligence.core.models.analysis_result import AnalyzerResult
 
 # L11 uses per-ticker outcomes. A handful of observations is not enough
-# evidence to influence the final trading gate. Keep it diagnostic until the
-# same minimum sample size used by the learning/Bayesian analyzers is reached.
+# evidence to influence the final trading gate. Even after this threshold,
+# in-sample effectiveness is not out-of-sample validation. Keep it diagnostic
+# until a validated, leakage-controlled holdout result is explicitly supplied.
 MIN_LEARNING_SAMPLES = 20
 
 _COMPONENTS = (
@@ -65,13 +66,15 @@ def analyze(l11) -> AnalyzerResult:
     return AnalyzerResult(
         "learning_quality",
         max(0.0, min(1.0, score)),
-        max(0.0, min(1.0, float(confidence))),
+        0.0,
         {
             "sample_count": sample_count,
+            "diagnostic_evidence_confidence": max(0.0, min(1.0, float(confidence))),
+            "diagnostic_only": True,
             "minimum_required_samples": MIN_LEARNING_SAMPLES,
             "available_components": [name for name, _ in available],
             "excluded_components": [name for name in _COMPONENTS if name not in {n for n, _ in available}],
             "component_confidence_weighted": True,
-            "learning_applied_to_decision": True,
+            "learning_applied_to_decision": False,
         },
     )
