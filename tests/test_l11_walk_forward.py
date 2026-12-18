@@ -26,6 +26,7 @@ def make_observations(count=60):
                 analyzer_scores={"L01:trend": strong, "L02:noise": weak},
                 decision_time=f"{decision_day.isoformat()}T12:00:00+00:00",
                 outcome_target_date=(decision_day + timedelta(days=3)).isoformat(),
+                outcome_horizon_sessions=3,
             )
         )
     return tuple(observations)
@@ -83,6 +84,7 @@ class L11WalkForwardTests(unittest.TestCase):
                 analyzer_scores={"trend": 0.8 if i % 2 == 0 else 0.2},
                 decision_time=f"{decision_day.isoformat()}T12:00:00+00:00",
                 outcome_target_date=target_day.isoformat(),
+                outcome_horizon_sessions=3,
             ))
         result = evaluate_walk_forward(rows, train_fraction=0.6)
         self.assertEqual(result["status"], "evaluated")
@@ -90,6 +92,51 @@ class L11WalkForwardTests(unittest.TestCase):
         self.assertEqual(result["purged_train_count"], 3)
         self.assertEqual(result["train_count"], 33)
         self.assertTrue(result["purging_applied"])
+
+    def test_walk_forward_excludes_trade_feedback_and_other_horizons(self):
+        forecasts = list(make_observations(60))
+        first_day = date(2026, 4, 1)
+        non_forecast = [
+            LearningObservation(
+                outcome_return=0.5,
+                correct=True,
+                level_scores={"L01": 1.0},
+                analyzer_scores={"L01:trend": 1.0},
+                decision_time=f"{(first_day + timedelta(days=i)).isoformat()}T12:00:00+00:00",
+                outcome_target_date=(first_day + timedelta(days=i)).isoformat(),
+                realized_trade_return=0.5,
+            )
+            for i in range(5)
+        ]
+        one_session = LearningObservation(
+            outcome_return=0.5,
+            correct=True,
+            level_scores={"L01": 1.0},
+            analyzer_scores={"L01:trend": 1.0},
+            decision_time="2026-04-10T12:00:00+00:00",
+            outcome_target_date="2026-04-11",
+            outcome_horizon_sessions=1,
+        )
+        result = evaluate_walk_forward(tuple(forecasts + non_forecast + [one_session]))
+        self.assertEqual(result["status"], "evaluated")
+        self.assertEqual(result["forecast_observation_count"], 60)
+        self.assertEqual(result["excluded_non_forecast_count"], 6)
+        self.assertEqual(result["train_count"], 33)
+        self.assertEqual(result["test_count"], 24)
+
+    def test_rejects_forecast_target_on_or_before_decision_market_date(self):
+        row = LearningObservation(
+            outcome_return=0.01,
+            correct=True,
+            level_scores={"L01": 0.8},
+            analyzer_scores={"L01:trend": 0.8},
+            decision_time="2026-01-02T10:00:00+00:00",
+            outcome_target_date="2026-01-02",
+            outcome_horizon_sessions=3,
+        )
+        result = evaluate_walk_forward([row])
+        self.assertEqual(result["status"], "insufficient_data")
+        self.assertIn("target date must be after", result["reason"])
 
     def test_multiple_windows_use_disjoint_chronological_holdouts(self):
         rows = []
@@ -125,6 +172,7 @@ class L11WalkForwardTests(unittest.TestCase):
                 level_scores=row.level_scores, analyzer_scores=row.analyzer_scores,
                 decision_time=f"{(first_day + timedelta(days=i)).isoformat()}T12:00:00+00:00",
                 outcome_target_date=(first_day + timedelta(days=i + 3)).isoformat(),
+                outcome_horizon_sessions=3,
             ))
         shuffled = dated[::2] + dated[1::2]
         result = evaluate_walk_forward(shuffled)
