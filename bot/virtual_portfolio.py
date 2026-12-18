@@ -263,6 +263,99 @@ class VirtualPortfolio:
 
         return result
 
+    def accounting_reconciliation(
+        self,
+        market_prices: dict[str, float],
+        *,
+        initial_protected_cash: float = 0.0,
+        tolerance: float = 1e-6,
+    ) -> dict:
+        """Reconcile marked equity, commission ledger and protected reserve.
+
+        The equity identity uses realized net P&L plus unrealized gross P&L,
+        then removes entry fees still attached to open shares. If a legacy
+        holding has no persisted entry-fee basis or any holding lacks a valid
+        mark, equity reconciliation is unavailable rather than guessed.
+        Trade-ledger checks assume the supplied trade history is complete.
+        """
+        for name, value in (("initial_protected_cash", initial_protected_cash),
+                            ("tolerance", tolerance)):
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value < 0):
+                raise ValueError(f"{name} must be a finite non-negative number")
+
+        actual_equity, missing = self.equity_with_available_prices(market_prices)
+        unrealized_gross = 0.0
+        open_entry_commission = 0.0
+        missing_entry_fee_basis = []
+        for ticker, position in self.positions.items():
+            price = market_prices.get(ticker)
+            if (not isinstance(price, (int, float)) or isinstance(price, bool)
+                    or not math.isfinite(price) or price <= 0):
+                continue
+            unrealized_gross += position.quantity * (float(price) - position.average_price)
+            fee_per_share = position.entry_commission_per_share
+            if (isinstance(fee_per_share, bool) or not isinstance(fee_per_share, (int, float))
+                    or not math.isfinite(fee_per_share) or fee_per_share < 0):
+                missing_entry_fee_basis.append(ticker)
+            else:
+                open_entry_commission += position.quantity * fee_per_share
+
+        equity_available = not missing and not missing_entry_fee_basis
+        expected_equity = (
+            self.initial_balance + self.realized_pnl + unrealized_gross
+            - open_entry_commission
+            if equity_available else None
+        )
+        equity_difference = actual_equity - expected_equity if equity_available else None
+
+        trade_commissions = sum(trade.commission for trade in self.trades)
+        commission_difference = trade_commissions - self.commissions
+        commission_matches = abs(commission_difference) <= tolerance
+
+        unknown_reserve_transfers = [
+            index for index, trade in enumerate(self.trades)
+            if trade.side == "SELL" and trade.reserve_transfer is None
+        ]
+        expected_protected_cash = (
+            initial_protected_cash + sum(
+                trade.reserve_transfer or 0.0
+                for trade in self.trades if trade.side == "SELL"
+            )
+            if not unknown_reserve_transfers else None
+        )
+        reserve_difference = (
+            self.protected_cash - expected_protected_cash
+            if expected_protected_cash is not None else None
+        )
+        return {
+            "equity": {
+                "status": ("unavailable" if not equity_available else
+                           "matched" if abs(equity_difference) <= tolerance else "mismatch"),
+                "actual": actual_equity if not missing else None,
+                "expected": expected_equity,
+                "difference": equity_difference,
+                "unrealized_gross_pnl": unrealized_gross if not missing else None,
+                "open_entry_commission": open_entry_commission if not missing_entry_fee_basis else None,
+                "missing_market_prices": list(missing),
+                "missing_entry_fee_basis": sorted(missing_entry_fee_basis),
+            },
+            "commissions": {
+                "status": "matched" if commission_matches else "mismatch",
+                "trade_ledger_total": trade_commissions,
+                "portfolio_total": self.commissions,
+                "difference": commission_difference,
+            },
+            "protected_reserve": {
+                "status": ("unavailable" if unknown_reserve_transfers else
+                           "matched" if abs(reserve_difference) <= tolerance else "mismatch"),
+                "expected": expected_protected_cash,
+                "actual": self.protected_cash,
+                "difference": reserve_difference,
+                "unknown_sell_transfer_trade_indices": unknown_reserve_transfers,
+            },
+        }
+
     def closed_trade_episode_ids(self) -> set[str]:
         """Return holding lifecycle IDs that have exits and no remaining position."""
         open_ids = {
