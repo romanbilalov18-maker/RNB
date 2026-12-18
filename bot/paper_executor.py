@@ -971,18 +971,32 @@ class PaperExecutor:
                 ):
                     spread_pct = self.fallback_spread_pct
                     spread_source = "CONFIGURED_FALLBACK"
+                # position_take_profit_price already includes both entry and
+                # exit commissions. Subtracting commission again here would
+                # double-charge the same fees and reject viable entries.
+                # Historical plan.price is already an adverse entry fill (open
+                # plus entry slippage/half-spread), so only exit-side costs remain.
+                # Live plan.price is an unadjusted quote, so use round-trip costs.
+                guard_spread_pct = (
+                    float(spread_pct) / 2.0
+                    if historical_execution else float(spread_pct)
+                )
+                guard_slippage_bps = (
+                    self.estimated_slippage_bps / 2.0
+                    if historical_execution else self.estimated_slippage_bps
+                )
                 assessment = assess_net_profit(
                     expected_gross_return=target_price / plan.price - 1.0,
-                    commission_rate=portfolio.commission_rate,
-                    spread_pct=float(spread_pct),
-                    slippage_bps=self.estimated_slippage_bps,
+                    commission_rate=0.0,
+                    spread_pct=guard_spread_pct,
+                    slippage_bps=guard_slippage_bps,
                     minimum_net_return=self.minimum_net_return,
                 )
                 if not assessment.allowed:
                     print(
                         f"NET PROFIT GUARD REJECTED: ticker={plan.ticker} "
                         f"net_return={assessment.expected_net_return * 100:.4f}% "
-                        f"commission={assessment.round_trip_commission * 100:.4f}% "
+                        f"commission_embedded_in_target=true "
                         f"spread={assessment.spread_cost * 100:.4f}% "
                         f"slippage={assessment.slippage_cost * 100:.4f}% "
                         f"spread_source={spread_source} reason={assessment.reason}"
