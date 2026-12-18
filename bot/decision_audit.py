@@ -429,7 +429,11 @@ class DecisionAuditStore:
                       raw, net, correct, evaluated_at))
 
     def learning_observations_by_ticker(self) -> dict[str, tuple[LearningObservation, ...]]:
-        """Return only matured, scored 3-session outcomes with their original L1-L15 scores."""
+        """Return matured 3-session forecasts plus separate realized-trade feedback.
+
+        One- and five-session outcomes remain in the audit summary, but are not
+        substituted for the canonical L11 training label.
+        """
         grouped: dict[str, list[LearningObservation]] = {}
         with self._connect() as db:
             rows = db.execute("""
@@ -440,17 +444,15 @@ class DecisionAuditStore:
                            s.level_scores_json, s.analyzer_scores_json, s.regime,
                            ROW_NUMBER() OVER (
                                PARTITION BY a.ticker, a.anchor_session_date
-                               ORDER BY CASE WHEN o.horizon_sessions = ? THEN 0 ELSE 1 END,
-                                        a.recorded_at DESC, a.id DESC
+                               ORDER BY a.recorded_at DESC, a.id DESC
                            ) AS session_rank
                     FROM decision_audit AS a
                     JOIN decision_outcomes AS o ON o.audit_id = a.id
                     JOIN decision_learning_snapshots AS s ON s.audit_id = a.id
                     WHERE a.anchor_session_date IS NOT NULL
-                      -- Prefer the intended 3-session label. When it has not
-                      -- matured yet, use the already-matured 1-session label
-                      -- for the same ticker/session so L11 can begin learning.
-                      AND o.horizon_sessions IN (1, ?)
+                      -- L11 uses only the canonical 3-session forecast label.
+                      -- One- and five-session outcomes remain separate diagnostics.
+                      AND o.horizon_sessions = ?
                       AND o.direction_correct IS NOT NULL
                       AND a.recommendation IN ('BUY', 'SELL')
                 )
@@ -461,7 +463,7 @@ class DecisionAuditStore:
                 FROM eligible_audit
                 WHERE session_rank = 1
                 ORDER BY recorded_at ASC, id ASC
-            """, (self.LEARNING_HORIZON, self.LEARNING_HORIZON)).fetchall()
+            """, (self.LEARNING_HORIZON,)).fetchall()
         for row in rows:
             try:
                 level_scores = json.loads(row["level_scores_json"])
@@ -628,7 +630,7 @@ class DecisionAuditStore:
                                   AND NOT EXISTS (
                                       SELECT 1 FROM decision_outcomes AS o
                                       WHERE o.audit_id = a.id
-                                        AND o.horizon_sessions IN (1, ?)
+                                        AND o.horizon_sessions = ?
                                         AND o.direction_correct IS NOT NULL
                                   )
                              THEN 1 ELSE 0 END) AS awaiting_matured_outcome,
@@ -637,7 +639,7 @@ class DecisionAuditStore:
                                   AND EXISTS (
                                       SELECT 1 FROM decision_outcomes AS o
                                       WHERE o.audit_id = a.id
-                                        AND o.horizon_sessions IN (1, ?)
+                                        AND o.horizon_sessions = ?
                                         AND o.direction_correct IS NOT NULL
                                   )
                              THEN 1 ELSE 0 END) AS matured_scored_before_deduplication
@@ -659,13 +661,9 @@ class DecisionAuditStore:
             dedup_quality = db.execute("""
                 WITH scored_outcomes AS (
                     SELECT o.audit_id, o.target_session_date, o.raw_return_pct,
-                           o.net_return_pct, o.direction_correct,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY o.audit_id
-                               ORDER BY CASE WHEN o.horizon_sessions = ? THEN 0 ELSE 1 END
-                           ) AS horizon_rank
+                           o.net_return_pct, o.direction_correct
                     FROM decision_outcomes AS o
-                    WHERE o.horizon_sessions IN (1, ?)
+                    WHERE o.horizon_sessions = ?
                       AND o.direction_correct IS NOT NULL
                 ),
                 eligible_audit AS (
@@ -675,7 +673,7 @@ class DecisionAuditStore:
                                ORDER BY a.recorded_at DESC, a.id DESC
                            ) AS session_rank
                     FROM decision_audit AS a
-                    JOIN scored_outcomes AS o ON o.audit_id = a.id AND o.horizon_rank = 1
+                    JOIN scored_outcomes AS o ON o.audit_id = a.id
                     JOIN decision_learning_snapshots AS s ON s.audit_id = a.id
                     WHERE a.anchor_price IS NOT NULL AND a.anchor_session_date IS NOT NULL
                       AND a.recommendation IN ('BUY', 'SELL')
@@ -684,7 +682,7 @@ class DecisionAuditStore:
                     SUM(CASE WHEN session_rank = 1 THEN 1 ELSE 0 END) AS scored_learning_observations,
                     SUM(CASE WHEN session_rank > 1 THEN 1 ELSE 0 END) AS duplicate_decisions_excluded
                 FROM eligible_audit
-            """, (self.LEARNING_HORIZON, self.LEARNING_HORIZON)).fetchone()
+            """, (self.LEARNING_HORIZON,)).fetchone()
             all_duplicates = int(session_quality["anchored_decisions"] or 0) - int(session_quality["unique_ticker_sessions"] or 0)
         result = dict(row)
         outcome_by_horizon = {int(item["horizon_sessions"]): dict(item) for item in outcomes}

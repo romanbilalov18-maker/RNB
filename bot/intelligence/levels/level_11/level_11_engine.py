@@ -16,15 +16,32 @@ class Level11Engine:
     WEIGHTS = (0.20, 0.20, 0.18, 0.14, 0.14, 0.14)
 
     def analyze(self, symbol: str, observations: tuple[LearningObservation, ...] = ()) -> Level11Result:
-        results = (
-            outcome_quality.analyze(observations),
-            level_effectiveness.analyze(observations),
-            analyzer_effectiveness.analyze(observations),
-            regime_adaptation.analyze(observations),
-            weight_adaptation.analyze(observations),
+        observations = tuple(observations or ())
+        # L11 trains on one canonical forecast horizon. One- and five-session
+        # outcomes remain diagnostics and are never mixed into three-session labels.
+        forecast_observations = tuple(
+            item for item in observations
+            if getattr(item, "realized_trade_return", None) is None
+            and getattr(item, "outcome_horizon_sessions", None) == 3
         )
-        confidence = learning_confidence.analyze(observations, results)
-        bayesian = bayesian_confidence.analyze(observations)
+        trade_observations = tuple(
+            item for item in observations
+            if getattr(item, "realized_trade_return", None) is not None
+        )
+        other_horizon_count = sum(
+            1 for item in observations
+            if getattr(item, "realized_trade_return", None) is None
+            and getattr(item, "outcome_horizon_sessions", None) != 3
+        )
+        results = (
+            outcome_quality.analyze(forecast_observations, trade_observations=trade_observations),
+            level_effectiveness.analyze(forecast_observations),
+            analyzer_effectiveness.analyze(forecast_observations),
+            regime_adaptation.analyze(forecast_observations),
+            weight_adaptation.analyze(forecast_observations),
+        )
+        confidence = learning_confidence.analyze(forecast_observations, results)
+        bayesian = bayesian_confidence.analyze(forecast_observations)
         all_results = results + (confidence,)
 
         # A zero-confidence analyzer has no usable evidence. Exclude it from
@@ -60,7 +77,7 @@ class Level11Engine:
             regime_adaptation=results[3].score,
             weight_adaptation=results[4].score,
             learning_confidence=confidence.score,
-            sample_count=len(observations),
+            sample_count=len(forecast_observations),
             analyzer_results=all_results,
             warnings=tuple(dict.fromkeys(w for result in all_results for w in result.warnings)),
             proposed_level_weights=dict(results[4].metrics.get("proposed_level_weights", {})),
@@ -73,6 +90,11 @@ class Level11Engine:
                 "aggregation_excludes_zero_confidence": True,
                 "bayesian_confidence_is_diagnostic_only": True,
                 "bayesian_confidence": dict(bayesian.metrics),
+                "forecast_horizon_sessions": 3,
+                "forecast_observation_count": len(forecast_observations),
+                "realized_trade_observation_count": len(trade_observations),
+                "other_horizon_forecast_observation_count": other_horizon_count,
+                "trade_feedback_used_for_predictive_learning": False,
             },
             bayesian_confidence_result=bayesian,
         )

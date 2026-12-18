@@ -36,9 +36,30 @@ class Level5Engine:
         }
         warnings = list(dict.fromkeys(symbol_warnings + [w for result in results.values() for w in result.warnings]))
         invalid_context = bool(symbol_warnings)
-        score = sum(results[key].score * weight for key, weight in self.WEIGHTS.items())
-        confidence = sum(result.confidence for result in results.values()) / len(results)
-        consistency = results["signal_consistency"].score
+        effective_weights = {
+            key: weight * max(0.0, min(1.0, results[key].confidence))
+            for key, weight in self.WEIGHTS.items()
+        }
+        total_effective_weight = sum(effective_weights.values())
+        score = (
+            sum(results[key].score * effective_weights[key] for key in self.WEIGHTS)
+            / total_effective_weight
+            if total_effective_weight > 0.0 else 0.0
+        )
+        # Missing analyzers reduce confidence, but their default score=0 is not
+        # treated as negative evidence in the normalized score.
+        total_base_weight = sum(self.WEIGHTS.values())
+        confidence = (
+            sum(effective_weights.values()) / total_base_weight
+            if total_base_weight > 0.0 else 0.0
+        )
+        consistency = (
+            results["signal_consistency"].score
+            if results["signal_consistency"].confidence > 0.0 else 0.0
+        )
+        excluded_analyzers = tuple(
+            key for key, result in results.items() if result.confidence <= 0.0
+        )
         strengths, weaknesses = [], []
         if not invalid_context:
             if results["signal_strength"].score >= 0.7:
@@ -68,5 +89,12 @@ class Level5Engine:
             strengths=strengths,
             weaknesses=weaknesses,
             warnings=warnings,
-            metadata={"version": "1.1", "cross_level_context_valid": not invalid_context},
+            metadata={
+                "version": "1.2",
+                "cross_level_context_valid": not invalid_context,
+                "available_analyzer_count": len(self.WEIGHTS) - len(excluded_analyzers),
+                "excluded_unavailable_analyzers": excluded_analyzers,
+                "effective_analyzer_weights": effective_weights,
+                "score_renormalized_over_available_evidence": True,
+            },
         )

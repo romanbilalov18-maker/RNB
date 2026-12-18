@@ -109,5 +109,20 @@ class Level15MissingEvidenceTests(unittest.TestCase):
         self.assertEqual(result.score, 0.0)
 
 
+    def test_learning_without_verified_sample_count_is_excluded(self):
+        l11 = SimpleNamespace(
+            confidence=0.9,
+            outcome_quality=1.0,
+            level_effectiveness=1.0,
+            analyzer_effectiveness=1.0,
+            learning_confidence=1.0,
+        )
+        result = learning_quality.analyze(l11)
+        self.assertEqual(result.score, 0.0)
+        self.assertEqual(result.confidence, 0.0)
+        self.assertFalse(result.metrics.get("learning_applied_to_decision", False))
+        self.assertIn("learning_evidence_below_minimum_samples", result.warnings)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -634,5 +634,44 @@ class DecisionAuditStoreTests(unittest.TestCase):
             self.assertEqual(row["equity_complete"], 0)
 
 
+    def test_learning_does_not_fallback_to_one_session_outcome(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = DecisionAuditStore(Path(tmp) / "audit.sqlite")
+            anchor_time = datetime.fromisoformat("2026-10-02T12:00:00+00:00")
+            store.record_cycle(
+                "one-session-anchor",
+                {"AAA": SimpleNamespace(action="BUY", reason="test")},
+                [],
+                equity=1000, cash=1000, total_commissions=0,
+                current_prices={"AAA": 100},
+                candle_history={"AAA": [candle("2026-10-01", 100)]},
+                intelligence_results={"AAA": intelligence_snapshot()},
+                commission_rate=.001,
+                as_of=anchor_time,
+            )
+            store.record_cycle(
+                "one-session-maturity",
+                {}, [],
+                equity=1000, cash=1000, total_commissions=0,
+                candle_history={"AAA": [
+                    candle("2026-10-01", 100), candle("2026-10-05", 101),
+                ]},
+                commission_rate=.001,
+                as_of=datetime.fromisoformat("2026-10-06T12:00:00+00:00"),
+            )
+            with store._connect() as db:
+                horizons = [
+                    row["horizon_sessions"]
+                    for row in db.execute(
+                        "SELECT horizon_sessions FROM decision_outcomes ORDER BY horizon_sessions"
+                    ).fetchall()
+                ]
+            self.assertEqual(horizons, [1])
+            self.assertEqual(store.learning_observations_by_ticker(), {})
+            summary = store.summary()["learning_pipeline"]
+            self.assertEqual(summary["awaiting_matured_outcome"], 1)
+            self.assertEqual(summary["matured_scored_before_deduplication"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
