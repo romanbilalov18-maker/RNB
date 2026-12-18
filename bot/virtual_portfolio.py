@@ -242,7 +242,15 @@ class VirtualPortfolio:
             current = position.quantity * market_price
             unrealized = current - invested
             sell_commission = current * self.commission_rate
-            entry_commission = invested * self.commission_rate
+            entry_fee_per_share = position.entry_commission_per_share
+            entry_commission = (
+                position.quantity * entry_fee_per_share
+                if isinstance(entry_fee_per_share, (int, float))
+                and not isinstance(entry_fee_per_share, bool)
+                and math.isfinite(entry_fee_per_share)
+                and entry_fee_per_share >= 0
+                else invested * self.commission_rate
+            )
             net_if_sold = unrealized - sell_commission - entry_commission
 
             result.append(
