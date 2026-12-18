@@ -415,6 +415,12 @@ class HistoricalReplayTests(unittest.TestCase):
                 SimpleNamespace(time=start + timedelta(days=1), open=99, close=100),
                 SimpleNamespace(time=start + timedelta(days=2), open=120, close=99),
             ],
+            # DDD has prior history but no bar in the current cycle. Its
+            # stale return must not be repeated in today's market benchmark.
+            "DDD": [
+                SimpleNamespace(time=start + timedelta(days=0), open=100, close=100),
+                SimpleNamespace(time=start + timedelta(days=1), open=110, close=110),
+            ],
         }
 
         with patch.object(analysis_module, "StockAnalyzer", FakeAnalyzer), patch.object(
