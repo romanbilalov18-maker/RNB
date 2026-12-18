@@ -318,7 +318,8 @@ def iter_historical_cycles(
         # influence the signal that is filled at that same open.
         import math
         observed_returns = []
-        for ticker, completed_bars in history.items():
+        for ticker in current_bars:
+            completed_bars = history.get(ticker, ())
             if len(completed_bars) < 2:
                 continue
             latest_completed_close = _number(
