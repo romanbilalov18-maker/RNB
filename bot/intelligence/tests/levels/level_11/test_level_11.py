@@ -14,9 +14,9 @@ class TestLevel11(unittest.TestCase):
 
     def test_learns_from_history(self):
         observations = (
-            LearningObservation(0.05, True, {"level_01": 0.8, "level_10": 0.9}, {"momentum": 0.85}, "trend"),
-            LearningObservation(-0.02, False, {"level_01": 0.3, "level_10": 0.4}, {"momentum": 0.35}, "range"),
-            LearningObservation(0.03, True, {"level_01": 0.7, "level_10": 0.8}, {"momentum": 0.75}, "trend"),
+            LearningObservation(0.05, True, {"level_01": 0.8, "level_10": 0.9}, {"momentum": 0.85}, "trend", outcome_horizon_sessions=3),
+            LearningObservation(-0.02, False, {"level_01": 0.3, "level_10": 0.4}, {"momentum": 0.35}, "range", outcome_horizon_sessions=3),
+            LearningObservation(0.03, True, {"level_01": 0.7, "level_10": 0.8}, {"momentum": 0.75}, "trend", outcome_horizon_sessions=3),
         )
         result = Level11Engine().analyze("TEST", observations)
         self.assertEqual(result.sample_count, 3)
