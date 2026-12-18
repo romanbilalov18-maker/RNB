@@ -251,6 +251,56 @@ class TestVirtualPortfolio(unittest.TestCase):
         trade = portfolio.sell("LEGACY", 10, 120.0, timestamp)
         self.assertIsNone(trade.entry_commission)
 
+    def test_accounting_reconciliation_matches_after_multiple_partial_sells_and_reserve_transfers(self):
+        timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
+        portfolio = VirtualPortfolio(10_000, commission_rate=0.001, profit_reserve_rate=0.7)
+        portfolio.buy("TEST", 10, 100.0, timestamp)
+        portfolio.sell("TEST", 4, 110.0, timestamp)
+        portfolio.sell("TEST", 2, 105.0, timestamp)
+
+        result = portfolio.accounting_reconciliation({"TEST": 108.0})
+
+        self.assertEqual(result["equity"]["status"], "matched")
+        self.assertAlmostEqual(result["equity"]["difference"], 0.0, places=8)
+        self.assertEqual(result["commissions"]["status"], "matched")
+        self.assertEqual(result["protected_reserve"]["status"], "matched")
+        self.assertAlmostEqual(result["protected_reserve"]["actual"], portfolio.protected_cash)
+
+    def test_accounting_reconciliation_withholds_equity_when_open_entry_fee_basis_is_missing(self):
+        timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
+        portfolio = VirtualPortfolio(10_000, commission_rate=0.001)
+        portfolio.buy("LEGACY", 5, 100.0, timestamp)
+        portfolio.positions["LEGACY"].entry_commission_per_share = None
+
+        result = portfolio.accounting_reconciliation({"LEGACY": 110.0})
+
+        self.assertEqual(result["equity"]["status"], "unavailable")
+        self.assertIsNone(result["equity"]["expected"])
+        self.assertEqual(result["equity"]["missing_entry_fee_basis"], ["LEGACY"])
+
+    def test_accounting_reconciliation_withholds_equity_when_market_mark_is_missing(self):
+        timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
+        portfolio = VirtualPortfolio(10_000)
+        portfolio.buy("UNPRICED", 2, 100.0, timestamp)
+
+        result = portfolio.accounting_reconciliation({})
+
+        self.assertEqual(result["equity"]["status"], "unavailable")
+        self.assertEqual(result["equity"]["missing_market_prices"], ["UNPRICED"])
+        self.assertIsNone(result["equity"]["actual"])
+
+    def test_accounting_reconciliation_marks_legacy_reserve_ledger_unavailable(self):
+        timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
+        portfolio = VirtualPortfolio(10_000)
+        portfolio.buy("LEGACY", 1, 100.0, timestamp)
+        trade = portfolio.sell("LEGACY", 1, 110.0, timestamp)
+        from dataclasses import replace
+        portfolio.trades[-1] = replace(trade, reserve_transfer=None)
+
+        result = portfolio.accounting_reconciliation({})
+
+        self.assertEqual(result["protected_reserve"]["status"], "unavailable")
+
     def test_closed_episode_ids_excludes_still_open_partial_positions(self):
         timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
         portfolio = VirtualPortfolio(10_000, commission_rate=0.001)
