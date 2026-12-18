@@ -99,6 +99,7 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertNotIn("AAA", cycles[1].scan.current_prices)
         self.assertEqual(cycles[2].scan.candle_history["AAA"], bars[:2])
         self.assertEqual(cycles[2].scan.current_prices["AAA"], 202)
+        self.assertEqual(cycles[2].scan.valuation_prices["AAA"], 102)
         self.assertEqual(cycles[2].scan.previous_closes["AAA"], 101)
         self.assertEqual(seen_lengths, [2])
         self.assertLess(cycles[0].timestamp, cycles[1].timestamp)
@@ -834,3 +835,33 @@ if __name__ == "__main__":
             "max_drawdown_unavailable_due_to_incomplete_mark_to_market",
             result.warnings,
         )
+
+
+    def test_replay_marks_positions_at_completed_close_not_execution_open(self):
+        class PriceCapturingExecutor:
+            def __init__(self):
+                self.execution_prices = None
+
+            def execute(self, portfolio, scan, *, eligible_buy_tickers=None,
+                        eligible_buy_reasons=None, as_of=None):
+                self.execution_prices = dict(scan.current_prices)
+
+        portfolio = VirtualPortfolio(initial_balance=1000)
+        portfolio.buy(
+            "AAA", 1, 100,
+            timestamp=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        )
+        executor = PriceCapturingExecutor()
+        scan = SimpleNamespace(
+            current_prices={"AAA": 101.0},
+            valuation_prices={"AAA": 90.0},
+        )
+        result = HistoricalReplay(portfolio, executor).run([
+            HistoricalReplayCycle(
+                datetime(2025, 1, 2, tzinfo=timezone.utc), scan
+            )
+        ])
+
+        self.assertEqual(executor.execution_prices, {"AAA": 101.0})
+        self.assertAlmostEqual(result.final_equity, 989.95)
+        self.assertEqual(result.equity_curve[-1].equity, result.final_equity)
