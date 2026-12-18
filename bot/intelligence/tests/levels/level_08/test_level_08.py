@@ -74,7 +74,13 @@ class TestLevel8(unittest.TestCase):
         self.assertFalse(result.metadata["cross_level_context_valid"])
 
     def test_non_finite_market_return_is_unavailable(self):
-        snapshot = replace(self.snapshot, market_return=float("nan"))
+        snapshot = replace(
+            self.snapshot,
+            market_return=0.01,
+            relative_market_return=float("nan"),
+            relative_market_sample_count=20,
+            relative_market_context_available=True,
+        )
         result = Level8Engine().analyze(snapshot, self.l3, self.l4, self.l7)
         self.assertEqual(result.analyzer_results["market_relative_strength"].confidence, 0.0)
         self.assertIn("market_benchmark_not_available", result.warnings)
