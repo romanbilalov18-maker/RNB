@@ -64,5 +64,5 @@ class Level8Engine:
             cross_asset_context=results["cross_asset_context"].score, benchmark_alignment=results["benchmark_alignment"].score,
             relative_consistency=results["relative_consistency"].score, analyzer_results=results,
             strengths=strengths, weaknesses=weaknesses, warnings=warnings,
-            metadata={"version": "1.1", "cross_level_context_valid": not context_warnings},
+            metadata={"version": "1.2", "cross_level_context_valid": not context_warnings},
         )
