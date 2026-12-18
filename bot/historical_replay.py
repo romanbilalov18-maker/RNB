@@ -130,17 +130,22 @@ class HistoricalReplay:
             warnings.add("no_complete_final_equity")
         else:
             total_return = (final_equity / self.portfolio.initial_balance - 1.0) * 100.0
-            peak = float(self.portfolio.initial_balance)
-            drawdown = 0.0
-            drawdown_pct = 0.0
-            for point in curve:
-                if point.equity is None:
-                    continue
-                peak = max(peak, point.equity)
-                dd = peak - point.equity
-                pct = dd / peak * 100.0 if peak else 0.0
-                drawdown = max(drawdown, dd)
-                drawdown_pct = max(drawdown_pct, pct)
+            if any(point.equity is None for point in curve):
+                # Skipping an unpriced observation can hide an intervening
+                # portfolio loss and understate peak-to-trough drawdown.
+                # Withhold the metric rather than report a misleading lower bound.
+                drawdown = drawdown_pct = None
+                warnings.add("max_drawdown_unavailable_due_to_incomplete_mark_to_market")
+            else:
+                peak = float(self.portfolio.initial_balance)
+                drawdown = 0.0
+                drawdown_pct = 0.0
+                for point in curve:
+                    peak = max(peak, point.equity)
+                    dd = peak - point.equity
+                    pct = dd / peak * 100.0 if peak else 0.0
+                    drawdown = max(drawdown, dd)
+                    drawdown_pct = max(drawdown_pct, pct)
 
         buys = [trade for trade in self.portfolio.trades if trade.side == "BUY"]
         sells = [trade for trade in self.portfolio.trades if trade.side == "SELL"]
