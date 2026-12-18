@@ -169,7 +169,7 @@ class TestLevel9(unittest.TestCase):
         dates = [str(i) for i in range(12)]
         returns = [float(i * i % 7) / 100 for i in range(12)]
         snapshot = SimpleNamespace(
-            symbol="TEST", portfolio_context_available=True,
+            symbol="TEST", sector="Technology", portfolio_context_available=True,
             historical_return_dates=dates, historical_returns=returns,
             historical_return_warnings=("portfolio_candidate_history_duplicate_timestamps",),
             portfolio_positions=(
@@ -233,7 +233,7 @@ class TestLevel9(unittest.TestCase):
             portfolio_positions=({"symbol":"OTHER", "market_value":100.0,
                 "historical_return_dates":[str(i) for i in range(12)],
                 "historical_returns":[float(i * 2) for i in range(12)]},),
-            historical_return_dates=tuple(str(i) for i in range(10, 22)),
+            historical_return_dates=tuple(str(i) for i in range(2, 14)),
             historical_returns=tuple(float(i) for i in range(12)))
         result = analyze_correlation(snapshot, None, None)
         self.assertEqual(result.metrics["positions_with_valid_history"], 1)
