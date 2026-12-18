@@ -49,6 +49,21 @@ jobs:
       - name: Run Level 10 input validation tests
         run: python -m unittest bot.intelligence.tests.levels.level_10.test_level_10 -v
 
+      - name: Run Intelligence Level 11 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_11.test_level_11 -v
+
+      - name: Run Intelligence Level 12 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_12.test_level_12 -v
+
+      - name: Run Intelligence Level 13 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_13.test_level_13 -v
+
+      - name: Run Intelligence Level 14 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_14.test_level_14 -v
+
+      - name: Run Intelligence Level 15 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_15.test_level_15 -v
+
       - name: Run standalone Pipeline test
         run: python -m unittest bot.intelligence.tests.pipeline.test_intelligence_pipeline -v
 
