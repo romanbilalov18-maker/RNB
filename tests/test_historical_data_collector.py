@@ -159,7 +159,7 @@ class HistoricalDataCollectorTests(unittest.TestCase):
     def test_date_range_must_be_timezone_aware_and_within_six_year_api_limit(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             _validate_range(datetime(2025, 1, 1), datetime(2025, 1, 5, tzinfo=timezone.utc))
-        with self.assertRaisesRegex(ValueError, "must not exceed six years"):
+        with self.assertRaisesRegex(ValueError, "must not exceed six calendar years"):
             _validate_range(
                 datetime(2019, 1, 1, tzinfo=timezone.utc),
                 datetime(2026, 1, 2, tzinfo=timezone.utc),
