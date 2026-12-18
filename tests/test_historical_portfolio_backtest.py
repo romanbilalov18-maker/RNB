@@ -299,7 +299,7 @@ class HistoricalPortfolioDatasetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = self._write_dataset(Path(temp))
             path.write_text(
-                "timestamp,symbol,open,high,low,close,volume\\n",
+                "timestamp,symbol,open,high,low,close,volume\n",
                 encoding="utf-8",
             )
             manifest_path = path.with_suffix(".csv.manifest.json")
@@ -317,6 +317,7 @@ class HistoricalPortfolioDatasetTests(unittest.TestCase):
 
 
     def test_candle_coverage_reports_calendar_gaps_without_claiming_missing_sessions(self):
+        from datetime import datetime, timedelta, timezone
         from types import SimpleNamespace
         from bot.historical_portfolio_backtest import _dataset_candle_coverage_diagnostics
 
