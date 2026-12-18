@@ -285,7 +285,7 @@ class HistoricalPortfolioDatasetTests(unittest.TestCase):
         self.assertIn("equal trading-period spacing cannot be established", metrics["reason"])
 
 
-def test_rejects_manifest_counts_or_symbol_ranges_that_do_not_match_csv(self):
+    def test_rejects_manifest_counts_or_symbol_ranges_that_do_not_match_csv(self):
         with tempfile.TemporaryDirectory() as temp:
             path = self._write_dataset(Path(temp))
             manifest_path = path.with_suffix(".csv.manifest.json")
