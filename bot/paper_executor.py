@@ -279,6 +279,26 @@ class PaperExecutor:
             or not 0.0 <= commission_rate < 1.0
         ):
             raise ValueError("portfolio commission_rate must be in [0, 1)")
+        # Historical replay supplies both a point-in-time timestamp and the
+        # current daily execution candle. Apply adverse slippage to virtual fills
+        # only in that explicit mode; live execution keeps its broker quote/bid.
+        historical_execution = as_of is not None and execution_candles is not None
+        historical_slippage_rate = (
+            self.estimated_slippage_bps / 10_000.0
+            if historical_execution else 0.0
+        )
+        if (
+            not math.isfinite(historical_slippage_rate)
+            or historical_slippage_rate < 0.0
+            or historical_slippage_rate >= 1.0
+        ):
+            raise ValueError("historical slippage must be finite and below 10000 bps")
+        sizing_prices = dict(scan.current_prices)
+        if historical_slippage_rate:
+            for ticker, raw_price in scan.current_prices.items():
+                price = market_price_number(raw_price)
+                if price is not None and price > 0:
+                    sizing_prices[ticker] = price * (1.0 + historical_slippage_rate)
         active_tickers = getattr(scan, "active_trading_tickers", None)
         active_analyses = {
             ticker: analysis
@@ -405,6 +425,16 @@ class PaperExecutor:
             fill_price, reason = protective_exit
             execution_prices[ticker] = fill_price
             ohlc_exit_reasons[ticker] = reason
+        if historical_slippage_rate:
+            execution_prices = {
+                ticker: (
+                    price * (1.0 - historical_slippage_rate)
+                    if market_price_number(price) is not None
+                    and market_price_number(price) > 0
+                    else price
+                )
+                for ticker, price in execution_prices.items()
+            }
         if ohlc_exit_reasons:
             decisions = [
                 PositionDecision(
@@ -764,7 +794,7 @@ class PaperExecutor:
                 continue
             if not self._has_valid_market_sizing_data(scan, ticker):
                 continue
-            entry_price = float(scan.current_prices[ticker])
+            entry_price = float(sizing_prices[ticker])
             atr = average_true_range(
                 (getattr(scan, "candle_history", {}) or {}).get(ticker, ()),
                 period=14,
@@ -836,7 +866,7 @@ class PaperExecutor:
             plans = sizer.plan(
                 cash=portfolio.cash,
                 analyses=list(sizing_analyses),
-                prices=scan.current_prices,
+                prices=sizing_prices,
                 lot_sizes=scan.lot_sizes,
                 existing_positions=set(portfolio.positions),
                 existing_values=existing_values,
@@ -961,7 +991,7 @@ class PaperExecutor:
         if sizing_analyses and not plans:
             min_lot_costs = []
             for analysis in sizing_analyses:
-                price = scan.current_prices[analysis.ticker]
+                price = sizing_prices[analysis.ticker]
                 lot_size = scan.lot_sizes[analysis.ticker]
                 min_lot_costs.append(
                     (price * lot_size * (1.0 + portfolio.commission_rate), analysis.ticker, lot_size)
@@ -989,7 +1019,7 @@ class PaperExecutor:
                         for value in risk_inputs
                     ):
                         minimum_stop = stop_prices.get(minimum_ticker)
-                        minimum_entry = scan.current_prices[minimum_ticker]
+                        minimum_entry = sizing_prices[minimum_ticker]
                         minimum_lot_risk = (
                             minimum_lot * (
                                 minimum_entry * (1.0 + portfolio.commission_rate)
