@@ -70,8 +70,35 @@ class TestLevel15(unittest.TestCase):
         )
         result = analyze_learning_quality(observed)
         self.assertAlmostEqual(result.score, 0.7)
-        self.assertEqual(result.confidence, 0.7)
+        self.assertEqual(result.confidence, 0.0)
         self.assertEqual(result.metrics["sample_count"], 20)
+        self.assertEqual(result.metrics["diagnostic_evidence_confidence"], 0.7)
+        self.assertTrue(result.metrics["diagnostic_only"])
+        self.assertFalse(result.metrics["learning_applied_to_decision"])
+
+    def test_in_sample_learning_quality_cannot_change_l15_decision_score(self):
+        l6, l10, l11, l12, l13, l14 = self.inputs
+        baseline = Level15Engine().analyze(*self.inputs)
+        trained_but_in_sample = replace(
+            l11,
+            sample_count=100,
+            confidence=1.0,
+            analyzer_results=(
+                AnalyzerResult("outcome_quality", 1.0, 1.0),
+                AnalyzerResult("level_effectiveness", 1.0, 1.0),
+                AnalyzerResult("analyzer_effectiveness", 1.0, 1.0),
+                AnalyzerResult("learning_confidence", 1.0, 1.0),
+            ),
+        )
+        with_learning_diagnostics = Level15Engine().analyze(
+            l6, l10, trained_but_in_sample, l12, l13, l14
+        )
+        self.assertAlmostEqual(with_learning_diagnostics.score, baseline.score)
+        self.assertAlmostEqual(with_learning_diagnostics.confidence, baseline.confidence)
+        self.assertIn(
+            "learning_quality",
+            with_learning_diagnostics.metadata["excluded_unavailable_analyzers"],
+        )
 
     def test_result_rejects_nonfinite_and_boolean_metrics(self):
         base = dict(symbol="TEST", score=0.5, confidence=0.5, consistency=0.5,
