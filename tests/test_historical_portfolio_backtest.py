@@ -89,6 +89,17 @@ class HistoricalPortfolioDatasetTests(unittest.TestCase):
             "data_source": data_source,
             "data_integrity_status": "duplicates_detected" if duplicate else "unique_symbol_timestamps",
             "candle_completion_status": "verified_completed_only",
+            "row_count": len(rows),
+            "unique_symbol_timestamp_count": 1,
+            "duplicate_symbol_timestamp_count": len(rows) - 1,
+            "symbol_count": 1,
+            "symbols": {
+                "AAA": {
+                    "rows": len(rows),
+                    "start": rows[0][0],
+                    "end": rows[-1][0],
+                }
+            },
             "sample_start": rows[0][0],
             "sample_end": rows[-1][0],
             "selection_method": "current LiveMarketRunner scanner universe",
@@ -277,3 +288,34 @@ class HistoricalPortfolioDatasetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_rejects_manifest_counts_or_symbol_ranges_that_do_not_match_csv(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self._write_dataset(Path(temp))
+            manifest_path = path.with_suffix(".csv.manifest.json")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["row_count"] = 99
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "manifest mismatch for row_count"):
+                load_dataset(path)
+
+    def test_rejects_empty_historical_csv_even_with_valid_sidecars(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self._write_dataset(Path(temp))
+            path.write_text(
+                "timestamp,symbol,open,high,low,close,volume\\n",
+                encoding="utf-8",
+            )
+            manifest_path = path.with_suffix(".csv.manifest.json")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest.update({
+                "row_count": 0,
+                "unique_symbol_timestamp_count": 0,
+                "duplicate_symbol_timestamp_count": 0,
+                "symbol_count": 0,
+                "symbols": {},
+            })
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "contains no candle rows"):
+                load_dataset(path)
