@@ -52,8 +52,8 @@ class PositionSizer:
             or not math.isfinite(max_position_weight)
         ):
             raise ValueError("max_position_weight must be a finite number")
-        if commission_rate < 0:
-            raise ValueError("commission_rate must not be negative")
+        if not 0.0 <= commission_rate < 1.0:
+            raise ValueError("commission_rate must be in [0, 1)")
         if not 0 < max_position_weight <= 1:
             raise ValueError("max_position_weight must be in (0, 1]")
 
