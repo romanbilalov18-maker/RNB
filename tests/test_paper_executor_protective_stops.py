@@ -336,7 +336,7 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
         self.assertIn("PROTECTIVE OHLC GUARD UNAVAILABLE", output.getvalue())
         self.assertIn("BADBAR", portfolio.positions)
 
-    def test_executor_applies_net_profit_guard_to_sized_entry(self):
+    def test_net_profit_guard_does_not_double_count_commission_embedded_in_target(self):
         start = datetime(2026, 2, 1, tzinfo=timezone.utc)
         history = [
             SimpleNamespace(time=start + timedelta(days=i), high=100.5,
@@ -359,16 +359,49 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
         with redirect_stdout(output):
             sells, buys = PaperExecutor(
                 take_profit=0.0015, estimated_slippage_bps=5,
-                fallback_spread_pct=0.001,
+                fallback_spread_pct=0.001, minimum_net_return=0.0004,
             ).execute(
                 portfolio, scan, eligible_buy_tickers={"AAA"},
                 eligible_buy_reasons={"AAA": "approved"},
                 as_of=start + timedelta(days=15),
             )
         self.assertEqual(sells, [])
-        self.assertEqual(buys, [])
-        self.assertEqual(portfolio.trades, [])
-        self.assertIn("NET PROFIT GUARD REJECTED: ticker=AAA", output.getvalue())
+        self.assertGreater(len(buys), 0)
+        self.assertIn("NET PROFIT GUARD PASSED: ticker=AAA", output.getvalue())
+
+    def test_historical_net_profit_guard_charges_only_exit_costs_after_adjusted_entry_fill(self):
+        start = datetime(2026, 2, 10, tzinfo=timezone.utc)
+        history = [
+            SimpleNamespace(time=start + timedelta(days=i), high=100.5,
+                low=99.5, close=100.0, is_complete=True)
+            for i in range(15)
+        ]
+        analysis = SimpleNamespace(ticker="HISTGUARD", volatility=0.1, score=0.9,
+            momentum=0.1, trend_strength=0.1)
+        portfolio = VirtualPortfolio(10_000.0, commission_rate=0.0005)
+        scan = SimpleNamespace(
+            analyses={"HISTGUARD": analysis}, buy_candidates=[analysis],
+            current_prices={"HISTGUARD": 100.0}, previous_closes={"HISTGUARD": 99.0},
+            lot_sizes={"HISTGUARD": 1}, active_trading_tickers={"HISTGUARD"},
+            fresh_quote_tickers={"HISTGUARD"}, sellable_quote_tickers={"HISTGUARD"},
+            session_by_ticker={"HISTGUARD": {"session": "REGULAR", "instrument_exchange": "MOEX"}},
+            candle_history={"HISTGUARD": history}, market_closed_tickers=set(),
+        )
+        output = StringIO()
+        with redirect_stdout(output):
+            sells, buys = PaperExecutor(
+                take_profit=0.0015, estimated_slippage_bps=1,
+                fallback_spread_pct=0.0002, minimum_net_return=0.0020,
+            ).execute(
+                portfolio, scan, eligible_buy_tickers={"HISTGUARD"},
+                eligible_buy_reasons={"HISTGUARD": "approved"},
+                as_of=start + timedelta(days=15),
+                execution_candles={},
+            )
+        self.assertEqual(sells, [])
+        self.assertGreater(len(buys), 0)
+        self.assertAlmostEqual(buys[0].price, 100.02)
+        self.assertIn("NET PROFIT GUARD PASSED: ticker=HISTGUARD", output.getvalue())
 
 
 
