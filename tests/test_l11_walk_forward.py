@@ -204,7 +204,6 @@ class L11WalkForwardTests(unittest.TestCase):
             outcome_return=rows[0].outcome_return, correct=rows[0].correct,
             level_scores=rows[0].level_scores, analyzer_scores=rows[0].analyzer_scores,
             decision_time="2026-01-01T12:00:00+00:00",
-            outcome_target_date="2026-01-04",
             outcome_horizon_sessions=3,
         )
         from bot.intelligence.levels.level_11.analyzers.walk_forward_validation import evaluate_walk_forward
