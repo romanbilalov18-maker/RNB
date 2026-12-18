@@ -200,7 +200,16 @@ class TestVirtualPortfolio(unittest.TestCase):
         self.assertEqual(VirtualPortfolio(10_000, commission_rate=0.999999).commission_rate, 0.999999)
 
 
-    def test_expectancy_and_profit_factor_aggregate_partial_exits_by_episode(self):
+    def test_commission_rate_must_be_below_one(self):
+        for rate in (-0.01, 1.0, 1.01, float("inf"), float("nan")):
+            with self.subTest(rate=rate):
+                with self.assertRaisesRegex(ValueError, r"commission_rate must be in \\[0, 1\\)"):
+                    VirtualPortfolio(10_000, commission_rate=rate)
+        self.assertEqual(VirtualPortfolio(10_000, commission_rate=0.0).commission_rate, 0.0)
+        self.assertEqual(VirtualPortfolio(10_000, commission_rate=0.999999).commission_rate, 0.999999)
+
+
+    def test_expectancy_and_profit_factor_aggregate_partial_exits_by_episode(self)
         timestamp = datetime(2026, 10, 20, tzinfo=timezone.utc)
         portfolio = VirtualPortfolio(
             10_000, commission_rate=0.001, profit_reserve_rate=0.0
