@@ -151,6 +151,7 @@ class L11WalkForwardTests(unittest.TestCase):
                 analyzer_scores={"trend": 0.9 if correct else 0.1, "noise": 0.2 if correct else 0.8},
                 decision_time=f"{decision_day.isoformat()}T12:00:00+00:00",
                 outcome_target_date=(decision_day + timedelta(days=3)).isoformat(),
+                outcome_horizon_sessions=3,
             ))
         from bot.intelligence.levels.level_11.analyzers.walk_forward_validation import evaluate_multiple_windows
         result = evaluate_multiple_windows(rows, window_count=3, min_test_size=10)
@@ -185,6 +186,8 @@ class L11WalkForwardTests(unittest.TestCase):
             outcome_return=rows[0].outcome_return, correct=rows[0].correct,
             level_scores=rows[0].level_scores, analyzer_scores=rows[0].analyzer_scores,
             decision_time="2026-01-01T12:00:00+00:00",
+            outcome_target_date="2026-01-04",
+            outcome_horizon_sessions=3,
         )
         from bot.intelligence.levels.level_11.analyzers.walk_forward_validation import evaluate_walk_forward
         result = evaluate_walk_forward(rows)
@@ -205,6 +208,7 @@ class L11WalkForwardTests(unittest.TestCase):
             outcome_return=undated[0].outcome_return, correct=undated[0].correct,
             level_scores=undated[0].level_scores, analyzer_scores=undated[0].analyzer_scores,
             outcome_target_date=undated[0].outcome_target_date,
+            outcome_horizon_sessions=3,
         )
         result = evaluate_walk_forward(undated)
         self.assertEqual(result["status"], "insufficient_data")
@@ -216,6 +220,7 @@ class L11WalkForwardTests(unittest.TestCase):
             level_scores=duplicated[1].level_scores, analyzer_scores=duplicated[1].analyzer_scores,
             decision_time=duplicated[0].decision_time,
             outcome_target_date=duplicated[1].outcome_target_date,
+            outcome_horizon_sessions=3,
         )
         result = evaluate_walk_forward(duplicated)
         self.assertEqual(result["status"], "insufficient_data")
