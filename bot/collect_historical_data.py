@@ -244,6 +244,14 @@ def collect_historical_dataset(
             "Historical export aborted; one or more instrument requests failed after retries: "
             + json.dumps(request_failures, ensure_ascii=False)
         )
+    if requested is not None:
+        returned_tickers = {row["symbol"] for row in rows}
+        missing_history = sorted(requested - returned_tickers)
+        if missing_history:
+            raise ValueError(
+                "explicit ticker allowlist has no verified completed daily candles for: "
+                + ", ".join(missing_history)
+            )
     if not rows:
         raise ValueError("T-Invest returned no verified completed daily candles for the selected universe")
 
