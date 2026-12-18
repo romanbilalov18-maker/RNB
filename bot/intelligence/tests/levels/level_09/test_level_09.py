@@ -198,6 +198,32 @@ class TestLevel9(unittest.TestCase):
         self.assertIn("portfolio_position_history_duplicate_timestamps", aggregate.warnings)
         self.assertLess(aggregate.confidence, 1.0)
 
+
+    def test_correlation_flags_boolean_and_non_finite_return_observations(self):
+        dates = [str(i) for i in range(12)]
+        returns = [float(i * i % 7) / 100 for i in range(12)]
+        candidate_returns = list(returns)
+        held_returns = list(returns)
+        candidate_returns[2] = True
+        held_returns[4] = float("nan")
+        snapshot = SimpleNamespace(
+            symbol="TEST",
+            portfolio_context_available=True,
+            historical_return_dates=dates,
+            historical_returns=candidate_returns,
+            portfolio_positions=({
+                "symbol": "OTHER",
+                "market_value": 100.0,
+                "market_value_available": True,
+                "historical_return_dates": dates,
+                "historical_returns": held_returns,
+            },),
+        )
+        result = analyze_correlation(snapshot, self.l8, self.l6)
+        self.assertIn("portfolio_return_history_invalid_observations", result.warnings)
+        self.assertEqual(result.metrics["invalid_observations"], 2)
+        self.assertLess(result.confidence, 11 / 30)
+
     def test_correlation_requires_sufficient_history(self):
         snapshot = SimpleNamespace(symbol="TEST", portfolio_context_available=True,
             portfolio_positions=({"symbol":"OTHER", "market_value":100.0,
