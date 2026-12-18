@@ -70,6 +70,15 @@ class TestLevel13(unittest.TestCase):
         self.assertAlmostEqual(low.confidence, high.confidence)
         self.assertAlmostEqual(low.consistency, high.consistency)
 
+    def test_scenario_scores_are_not_mislabeled_as_calibrated_probabilities(self):
+        result = Level13Engine().analyze(self.snapshot, *self.inputs)
+        self.assertFalse(result.metadata["forecast_is_probabilistic"])
+        self.assertEqual(
+            result.metadata["forecast_representation"],
+            "heuristic_normalized_scenario_scores",
+        )
+        self.assertEqual(result.metadata["probability_calibration"], "not_performed")
+
     def test_detects_continuation_signal(self):
         result = Level13Engine().analyze(self.snapshot, *self.inputs)
         self.assertGreaterEqual(result.continuation, 0.0)
