@@ -112,7 +112,12 @@ class HistoricalReplay:
                     as_of=cycle.timestamp,
                 )
             prices = getattr(cycle.scan, "current_prices", {}) or {}
-            equity, missing = self.portfolio.equity_with_available_prices(prices)
+            # Historical current_prices are execution-open marks. Use the
+            # completed candle close for post-execution portfolio valuation.
+            valuation_prices = getattr(cycle.scan, "valuation_prices", None)
+            if valuation_prices is None:
+                valuation_prices = prices
+            equity, missing = self.portfolio.equity_with_available_prices(valuation_prices)
             if missing:
                 warnings.add("incomplete_mark_to_market_due_to_missing_quotes")
             curve.append(HistoricalEquityPoint(
@@ -258,7 +263,7 @@ def iter_historical_cycles(
                 learning_by_ticker[ticker] = learning_by_ticker[ticker][-200:]
 
         # Analyze only completed bars from before this execution timestamp.
-        analyses, prices, execution_prices, previous_closes, visible_history, latest = {}, {}, {}, {}, {}, {}
+        analyses, prices, execution_prices, valuation_prices, previous_closes, visible_history, latest = {}, {}, {}, {}, {}, {}, {}
         for ticker, bar in current_bars.items():
             bars = history[ticker]
             # Execution evidence is independent of strategy analysis. Keep a
@@ -267,6 +272,9 @@ def iter_historical_cycles(
             execution_open = _number(getattr(bar, "open", None))
             if execution_open is not None and execution_open > 0:
                 execution_prices[ticker] = execution_open
+            completed_close = _number(getattr(bar, "close", None))
+            if completed_close is not None and completed_close > 0:
+                valuation_prices[ticker] = completed_close
 
             prior_close = _number(getattr(bars[-1], "close", None)) if bars else None
             if prior_close is not None and prior_close > 0:
@@ -367,6 +375,7 @@ def iter_historical_cycles(
             latest_candles=latest,
             candle_history=visible_history,
             execution_prices=execution_prices,
+            valuation_prices=valuation_prices,
             market_return=market_return,
             market_breadth=market_breadth,
             market_sample_count=len(observed_returns),
