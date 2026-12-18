@@ -10,6 +10,13 @@ ANALYZERS = (market_regime, market_strength, sector_context, relative_market, co
 WEIGHTS = (0.22, 0.20, 0.16, 0.18, 0.12, 0.12)
 
 
+class Level3Engine:
+    """Compatibility class wrapper for Level 3 analysis."""
+
+    def analyze(self, snapshot: MarketSnapshot, level2: Level2Result) -> Level3Result:
+        return analyze(snapshot, level2)
+
+
 def analyze(snapshot: MarketSnapshot, level2: Level2Result) -> Level3Result:
     """Analyze market context using the matching Level 2 result and observed snapshot data."""
     if level2.symbol != snapshot.symbol:

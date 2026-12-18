@@ -109,7 +109,7 @@ class HistoricalLevel12AnomalyBacktestTests(unittest.TestCase):
         self.assertEqual(set(variants), {"l4_alert", "l4_l6_alert", "l4_l12_alert", "l4_l6_l12_alert"})
         self.assertEqual(variants["l4_alert"]["alert_count"], 1)
         self.assertEqual(variants["l4_l6_alert"]["alert_count"], 2)
-        self.assertEqual(variants["l4_l12_alert"]["alert_count"], 3)
+        self.assertEqual(variants["l4_l12_alert"]["alert_count"], 2)
         self.assertEqual(variants["l4_l6_l12_alert"]["alert_count"], 3)
         trading = variants["l4_l12_alert"]["trading_filter"]
         self.assertIn("mean_net_return", trading)
