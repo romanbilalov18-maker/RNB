@@ -9,6 +9,7 @@ from bot.intelligence.levels.level_05.level_05_engine import Level5Engine
 from bot.intelligence.levels.level_06.level_06_engine import Level6Engine
 from bot.intelligence.levels.level_07.level_07_engine import Level7Engine
 from bot.intelligence.levels.level_08.level_08_engine import Level8Engine
+from bot.intelligence.levels.level_08.analyzers.sector_relative_strength import analyze as analyze_sector_relative_strength
 
 
 class TestLevel8(unittest.TestCase):
@@ -38,6 +39,37 @@ class TestLevel8(unittest.TestCase):
         result = Level8Engine().analyze(self.snapshot, self.l3, self.l4, self.l7)
         self.assertTrue(any("cross_asset" in warning for warning in result.warnings))
         self.assertTrue(any("sector" in warning for warning in result.warnings))
+
+
+    def test_sector_relative_strength_uses_leave_one_out_market_benchmark(self):
+        snapshot = replace(
+            self.snapshot,
+            sector="Technology",
+            sector_return=0.05,
+            peer_count=5,
+            market_return=0.04,
+            relative_market_return=0.01,
+            relative_market_sample_count=20,
+            relative_market_context_available=True,
+        )
+        result = analyze_sector_relative_strength(snapshot, self.l3)
+        self.assertAlmostEqual(result.metrics["market_return"], 0.01)
+        self.assertAlmostEqual(result.metrics["relative_return"], 0.04)
+        self.assertAlmostEqual(result.score, 0.82)
+        self.assertEqual(result.metrics["benchmark"], "leave_one_out_tradable_RUB_share_universe")
+
+    def test_sector_relative_strength_rejects_inclusive_market_fallback(self):
+        snapshot = replace(
+            self.snapshot,
+            sector="Technology",
+            sector_return=0.05,
+            peer_count=5,
+            market_return=0.01,
+            relative_market_context_available=False,
+        )
+        result = analyze_sector_relative_strength(snapshot, self.l3)
+        self.assertEqual(result.confidence, 0.0)
+        self.assertIn("leave_one_out_market_benchmark_not_available", result.warnings)
 
     def test_does_not_mutate_inputs(self):
         before = (self.l3, self.l4, self.l7)
