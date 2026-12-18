@@ -41,7 +41,7 @@ class TestL11ChronologicalValidation(unittest.TestCase):
         for i in range(40):
             # First 28 observations train; boundary is day 28.
             # The final three training labels mature on/after the boundary.
-            target_day = i + 1 if i < 25 else 30
+            target_day = 30 if 25 <= i < 28 else i + 1
             rows.append(self.observation(i, target_day, correct=i % 2 == 0))
         report = evaluate_feature_group(
             tuple(reversed(rows)), "level_scores",
@@ -98,7 +98,7 @@ class TestL11ChronologicalValidation(unittest.TestCase):
         train = (
             LearningObservation(
                 0.01, True, {"L01": 0.8}, {"signal": 0.7}, "trend",
-                (boundary - timedelta(days=1)).isoformat(), "2026-01-10",
+                (boundary - timedelta(days=1)).isoformat(), "2026-01-11",
                 outcome_horizon_sessions=3,
             ),
         )
