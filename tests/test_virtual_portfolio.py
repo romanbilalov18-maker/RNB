@@ -200,7 +200,7 @@ class TestVirtualPortfolio(unittest.TestCase):
         self.assertEqual(VirtualPortfolio(10_000, commission_rate=0.999999).commission_rate, 0.999999)
 
 
-    def test_expectancy_and_profit_factor_aggregate_partial_exits_by_episode(self)
+    def test_expectancy_and_profit_factor_aggregate_partial_exits_by_episode(self):
         timestamp = datetime(2026, 10, 20, tzinfo=timezone.utc)
         portfolio = VirtualPortfolio(
             10_000, commission_rate=0.001, profit_reserve_rate=0.0
