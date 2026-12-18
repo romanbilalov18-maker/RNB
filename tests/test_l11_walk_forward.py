@@ -124,6 +124,24 @@ class L11WalkForwardTests(unittest.TestCase):
         self.assertEqual(result["train_count"], 33)
         self.assertEqual(result["test_count"], 24)
 
+    def test_trade_feedback_only_returns_insufficient_data_not_an_exception(self):
+        trade_rows = tuple(
+            LearningObservation(
+                outcome_return=0.1,
+                correct=True,
+                level_scores={"L01": 0.9},
+                analyzer_scores={"signal": 0.9},
+                decision_time=f"2026-04-{day:02d}T12:00:00+00:00",
+                outcome_target_date=f"2026-04-{day:02d}",
+                realized_trade_return=0.1,
+            )
+            for day in range(1, 6)
+        )
+        result = evaluate_walk_forward(trade_rows)
+        self.assertEqual(result["status"], "insufficient_data")
+        self.assertEqual(result["forecast_observation_count"], 0)
+        self.assertEqual(result["excluded_non_forecast_count"], 5)
+
     def test_rejects_forecast_target_on_or_before_decision_market_date(self):
         row = LearningObservation(
             outcome_return=0.01,
