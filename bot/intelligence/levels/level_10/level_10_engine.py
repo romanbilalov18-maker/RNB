@@ -153,8 +153,19 @@ class Level10Engine:
             "warning_impact": warning_impact.analyze(level5_result, level6_result, level7_result, level8_result, level9_result),
         }
         results["decision_readiness"] = decision_readiness.analyze(*results.values())
-        score = sum(results[k].score * w for k, w in self.WEIGHTS.items())
-        confidence = sum(r.confidence for r in results.values()) / len(results)
+        effective_weights = {
+            key: weight * max(0.0, min(1.0, results[key].confidence))
+            for key, weight in self.WEIGHTS.items()
+        }
+        effective_total = sum(effective_weights.values())
+        score = (
+            sum(results[key].score * weight for key, weight in effective_weights.items()) / effective_total
+            if effective_total > 0.0 else 0.0
+        )
+        confidence = sum(
+            self.WEIGHTS[key] * max(0.0, min(1.0, result.confidence))
+            for key, result in results.items()
+        ) / sum(self.WEIGHTS.values())
         consistency = results["cross_level_agreement"].score
         warnings = list(dict.fromkeys(w for r in results.values() for w in r.warnings))
         strengths, weaknesses = [], []
@@ -181,5 +192,11 @@ class Level10Engine:
             strengths=strengths,
             weaknesses=weaknesses,
             warnings=warnings,
-            metadata={"version": "1.1", "input_validation_passed": True},
+            metadata={
+                "version": "1.2",
+                "input_validation_passed": True,
+                "available_analyzers": [key for key, weight in effective_weights.items() if weight > 0.0],
+                "excluded_analyzers": [key for key, weight in effective_weights.items() if weight <= 0.0],
+                "effective_weights": effective_weights,
+            },
         )
