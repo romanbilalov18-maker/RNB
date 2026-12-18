@@ -371,5 +371,83 @@ class PaperExecutorProtectiveStopTests(unittest.TestCase):
         self.assertIn("NET PROFIT GUARD REJECTED: ticker=AAA", output.getvalue())
 
 
+
+    def test_historical_buy_fill_includes_configured_adverse_slippage(self):
+        start = datetime(2026, 6, 1, tzinfo=timezone.utc)
+        history = [
+            SimpleNamespace(
+                time=start + timedelta(days=index),
+                high=100.5, low=99.5, close=100.0, is_complete=True,
+            )
+            for index in range(15)
+        ]
+        analysis = SimpleNamespace(
+            ticker="SLIPBUY", volatility=0.1, score=0.9,
+            momentum=0.1, trend_strength=0.1,
+        )
+        portfolio = VirtualPortfolio(10_000.0, commission_rate=0.0)
+        scan = SimpleNamespace(
+            analyses={"SLIPBUY": analysis},
+            buy_candidates=[analysis],
+            current_prices={"SLIPBUY": 100.0},
+            previous_closes={"SLIPBUY": 99.0},
+            lot_sizes={"SLIPBUY": 1},
+            active_trading_tickers={"SLIPBUY"},
+            fresh_quote_tickers={"SLIPBUY"},
+            sellable_quote_tickers={"SLIPBUY"},
+            session_by_ticker={"SLIPBUY": {"session": "REGULAR", "instrument_exchange": "MOEX"}},
+            candle_history={"SLIPBUY": history},
+            market_closed_tickers=set(),
+        )
+        _, buys = PaperExecutor(
+            take_profit=0.50, estimated_slippage_bps=10,
+            fallback_spread_pct=0.0,
+        ).execute(
+            portfolio, scan,
+            eligible_buy_tickers={"SLIPBUY"},
+            eligible_buy_reasons={"SLIPBUY": "approved"},
+            as_of=start + timedelta(days=15),
+            execution_candles={},
+        )
+
+        self.assertEqual(len(buys), 1)
+        self.assertAlmostEqual(buys[0].price, 100.1)
+        self.assertAlmostEqual(portfolio.positions["SLIPBUY"].average_price, 100.1)
+
+    def test_historical_stop_gap_sell_fill_includes_adverse_slippage(self):
+        timestamp = datetime(2026, 6, 1, tzinfo=timezone.utc)
+        portfolio = VirtualPortfolio(10_000.0, commission_rate=0.0)
+        portfolio.buy("SLIPSELL", 2, 100.0, timestamp)
+        scan = SimpleNamespace(
+            analyses={},
+            buy_candidates=[],
+            current_prices={"SLIPSELL": 94.0},
+            previous_closes={"SLIPSELL": 100.0},
+            lot_sizes={},
+            active_trading_tickers={"SLIPSELL"},
+            fresh_quote_tickers={"SLIPSELL"},
+            sellable_quote_tickers={"SLIPSELL"},
+            session_by_ticker={},
+            candle_history={},
+            market_closed_tickers=set(),
+        )
+        candle = SimpleNamespace(open=94.0, high=96.0, low=93.0, close=95.0)
+
+        sells, _ = PaperExecutor(
+            estimated_slippage_bps=100,
+            fallback_spread_pct=0.0,
+        ).execute(
+            portfolio, scan,
+            eligible_buy_tickers=set(),
+            eligible_buy_reasons={},
+            as_of=timestamp + timedelta(days=1),
+            execution_candles={"SLIPSELL": candle},
+        )
+
+        self.assertEqual(len(sells), 1)
+        self.assertAlmostEqual(sells[0].price, 94.0 * 0.99)
+        self.assertNotIn("SLIPSELL", portfolio.positions)
+
+
 if __name__ == "__main__":
     unittest.main()
