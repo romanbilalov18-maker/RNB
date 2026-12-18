@@ -22,12 +22,30 @@ def analyze(observations) -> AnalyzerResult:
     status = "shadow_proposal_ready" if has_proposal else "insufficient_predictive_signal"
     all_metrics = (*level_metrics.values(), *analyzer_metrics.values())
     score = sum(item["effectiveness"] for item in all_metrics) / len(all_metrics) if all_metrics else 0.0
+    # Confidence must reflect the observations behind each individual feature,
+    # not the total history length. Otherwise 30 portfolio observations with
+    # only 2 values for a feature would incorrectly produce confidence=1.0.
+    feature_confidences = [
+        min(1.0, item["sample_count"] / 30.0)
+        for item in all_metrics
+    ]
+    evidence_confidence = (
+        sum(feature_confidences) / len(feature_confidences)
+        if feature_confidences else 0.0
+    )
+    mean_feature_samples = (
+        sum(item["sample_count"] for item in all_metrics) / len(all_metrics)
+        if all_metrics else 0.0
+    )
     return AnalyzerResult(
         "weight_adaptation",
         max(0.0, min(1.0, score)),
-        min(1.0, len(observations) / 30.0) if all_metrics else 0.0,
+        max(0.0, min(1.0, evidence_confidence)),
         {
             "sample_count": len(observations),
+            "feature_evidence_count": len(all_metrics),
+            "mean_feature_sample_count": mean_feature_samples,
+            "confidence_method": "mean_per_feature_sample_coverage",
             "proposed_level_weights": level_weights,
             "proposed_analyzer_weights": analyzer_weights,
             "level_predictive_metrics": level_metrics,
