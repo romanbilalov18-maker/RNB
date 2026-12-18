@@ -95,5 +95,5 @@ class Level9Engine:
             correlation_risk=results["correlation_risk"].score, opportunity_priority=results["opportunity_priority"].score,
             portfolio_consistency=results["portfolio_consistency"].score, analyzer_results=results,
             strengths=strengths, weaknesses=weaknesses, warnings=warnings,
-            metadata={"version": "1.1", "cross_level_context_valid": not context_warnings},
+            metadata={"version": "1.2", "cross_level_context_valid": not context_warnings},
         )
