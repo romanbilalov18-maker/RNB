@@ -31,6 +31,18 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Run Intelligence Level 6 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_06.test_level_06 -v
+
+      - name: Run Intelligence Level 7 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_07.test_level_07 -v
+
+      - name: Run Intelligence Level 8 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_08.test_level_08 -v
+
+      - name: Run Intelligence Level 9 tests
+        run: python -m unittest bot.intelligence.tests.levels.level_09.test_level_09 -v
+
       # These tests use local intelligence modules and synthetic market data.
       # Keep them independent of the T-Bank package index; SDK installation belongs
       # in the separate live T-Invest smoke test.
