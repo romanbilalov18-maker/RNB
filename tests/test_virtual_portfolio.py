@@ -152,6 +152,17 @@ class TestVirtualPortfolio(unittest.TestCase):
         self.assertAlmostEqual(stats.max_drawdown, 500.0)
         self.assertAlmostEqual(stats.max_drawdown_pct, 5.0)
 
+    def test_position_performance_uses_recorded_entry_fee_when_commission_rate_changes(self):
+        timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
+        portfolio = VirtualPortfolio(10_000, commission_rate=0.001)
+        portfolio.buy("TEST", 10, 100.0, timestamp)
+        portfolio.commission_rate = 0.002
+
+        performance = portfolio.position_performance({"TEST": 110.0})[0]
+
+        self.assertAlmostEqual(performance.estimated_sell_commission, 2.2)
+        self.assertAlmostEqual(performance.net_if_sold_now, 96.8)
+
     def test_position_performance_includes_exit_commission(self):
         portfolio = VirtualPortfolio(10_000, commission_rate=0.001)
         timestamp = datetime.now(timezone.utc)
@@ -288,6 +299,21 @@ class TestVirtualPortfolio(unittest.TestCase):
         self.assertEqual(result["equity"]["status"], "unavailable")
         self.assertEqual(result["equity"]["missing_market_prices"], ["UNPRICED"])
         self.assertIsNone(result["equity"]["actual"])
+
+    def test_accounting_reconciliation_detects_commission_and_reserve_ledger_mismatch(self):
+        timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
+        portfolio = VirtualPortfolio(10_000, commission_rate=0.001)
+        portfolio.buy("TEST", 2, 100.0, timestamp)
+        portfolio.sell("TEST", 2, 110.0, timestamp)
+        portfolio.commissions += 0.5
+        portfolio.protected_cash += 1.0
+
+        result = portfolio.accounting_reconciliation({})
+
+        self.assertEqual(result["commissions"]["status"], "mismatch")
+        self.assertAlmostEqual(result["commissions"]["difference"], -0.5)
+        self.assertEqual(result["protected_reserve"]["status"], "mismatch")
+        self.assertAlmostEqual(result["protected_reserve"]["difference"], 1.0)
 
     def test_accounting_reconciliation_marks_legacy_reserve_ledger_unavailable(self):
         timestamp = datetime(2026, 11, 12, tzinfo=timezone.utc)
