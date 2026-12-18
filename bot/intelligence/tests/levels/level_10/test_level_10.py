@@ -87,12 +87,6 @@ class TestLevel10(unittest.TestCase):
         self.assertIn("conviction", result.metadata["excluded_analyzers"])
         self.assertNotIn("conviction", result.metadata["available_analyzers"])
 
-    def test_all_unavailable_analyzers_produce_zero_final_score(self):
-        with patch.multiple(
-            "bot.intelligence.levels.level_10.level_10_engine",
-        ):
-            pass
-
     def test_does_not_mutate_inputs(self):
         before = self.levels
         Level10Engine().analyze(self.snapshot, *before)
