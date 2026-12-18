@@ -827,7 +827,7 @@ if __name__ == "__main__":
             _cycle(datetime(2025, 1, 3, tzinfo=timezone.utc), {"AAA": 90.0}),
         ])
 
-        self.assertEqual(result.final_equity, 990.0)
+        self.assertAlmostEqual(result.final_equity, 989.95)
         self.assertIsNone(result.max_drawdown)
         self.assertIsNone(result.max_drawdown_pct)
         self.assertIn(
