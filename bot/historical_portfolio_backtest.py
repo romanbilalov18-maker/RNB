@@ -391,6 +391,16 @@ def run_replay(
             "fallback_spread_used_for_entry_eligibility_screen_and_realized_fills": True,
             "historical_order_book_spread_available": False,
         },
+        "execution_fill_model": {
+            "partial_fills_modeled": False,
+            "daily_volume_used_for_open_fill_capacity": False,
+            "historical_order_book_queue_position_modeled": False,
+            "reason": (
+                "Daily candle volume is a full-session total and does not identify "
+                "liquidity available at the next session open; no intraday volume "
+                "path or order-book queue is present in this dataset."
+            ),
+        },
         "live_orders_submitted": False,
         "historical_universe_reconstructed": False,
         "known_bias": "Current scanner universe and current catalog metadata; survivorship/selection bias and historical lot-size changes are not reconstructed.",
@@ -471,7 +481,8 @@ def run_replay(
         "limitations": [
             "The historical universe is not reconstructed point-in-time.",
             "Current lot sizes and exchange metadata are used; historical changes are unavailable in the exported dataset.",
-            "Daily bars do not reveal intraday event order; when both stop and target are touched in one candle, the replay conservatively assumes the stop occurred first. Bid/ask spread, queue position, and partial fills are not modeled.",
+            "Daily bars do not reveal intraday event order; when both stop and target are touched in one candle, the replay conservatively assumes the stop occurred first. Actual historical bid/ask quotes and queue position are unavailable; configured fallback spread and slippage assumptions are applied to virtual fills, but partial fills are not modeled.",
+            "Daily candle volume is a full-session total and is not used to infer liquidity available at the next session open; order-size participation and partial execution remain unmodeled.",
             "The daily candle's existence is used as evidence of a trading day; this is not a full historical exchange schedule.",
             "Results are research diagnostics, not a profitability guarantee or authorization for real-money trading.",
         ],
