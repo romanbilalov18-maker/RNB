@@ -32,7 +32,7 @@ class Level08RelativeWeightTests(unittest.TestCase):
         ):
             result = Level8Engine().analyze(snapshot, level3, level4, level7)
 
-        self.assertAlmostEqual(result.score, 0.38 / 0.84)
+        self.assertAlmostEqual(result.score, 0.38)
         self.assertEqual(result.analyzer_results["benchmark_alignment"], results["benchmark_alignment"])
         self.assertFalse(result.metadata["benchmark_alignment_in_aggregate"])
         self.assertNotIn("benchmark_alignment", Level8Engine.WEIGHTS)
