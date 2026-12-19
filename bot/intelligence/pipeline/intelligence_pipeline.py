@@ -87,10 +87,11 @@ class IntelligencePipeline:
                 "score_semantics": "directional_attractiveness_only",
                 "alpha_analyzers": ["price", "momentum"],
                 "participation_diagnostics": ["volume"],
+                "participation_diagnostics": ["volume"],
                 "risk_execution_analyzers": ["volatility", "liquidity"],
                 "alpha_observed_analyzers": [result.analyzer for result in alpha],
                 "risk_diagnostics": risk_diagnostics,
-                ""volume_is_not_directional_alpha": True,
+                "volume_is_not_directional_alpha": True,
                 "data_quality_is_not_an_alpha_input": True,
             },
         )
