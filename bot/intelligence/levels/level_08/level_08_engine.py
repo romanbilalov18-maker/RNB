@@ -5,11 +5,10 @@ from .models.level_08_result import Level8Result
 
 class Level8Engine:
     WEIGHTS = {
-        "market_relative_strength": 0.22,
+        "market_relative_strength": 0.38,
         "sector_relative_strength": 0.14,
         "peer_context": 0.14,
         "cross_asset_context": 0.14,
-        "benchmark_alignment": 0.16,
         "relative_consistency": 0.20,
     }
 
@@ -64,5 +63,10 @@ class Level8Engine:
             cross_asset_context=results["cross_asset_context"].score, benchmark_alignment=results["benchmark_alignment"].score,
             relative_consistency=results["relative_consistency"].score, analyzer_results=results,
             strengths=strengths, weaknesses=weaknesses, warnings=warnings,
-            metadata={"version": "1.2", "cross_level_context_valid": not context_warnings},
+            metadata={
+                "version": "1.3",
+                "cross_level_context_valid": not context_warnings,
+                "benchmark_alignment_role": "diagnostic_only_duplicate_of_market_relative_strength",
+                "benchmark_alignment_in_aggregate": False,
+            },
         )
