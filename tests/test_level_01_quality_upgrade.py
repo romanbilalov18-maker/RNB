@@ -62,14 +62,14 @@ class Level01DataQualityUpgradeTests(unittest.TestCase):
         alpha = (
             AnalyzerResult("price", 0.8, 1.0),
             AnalyzerResult("momentum", 0.6, 0.5),
-            AnalyzerResult("volume", 0.4, 1.0),
+            AnalyzerResult("volume", 1.0, 1.0),
         )
         risk = (
             AnalyzerResult("volatility", 0.0, 1.0),
             AnalyzerResult("liquidity", 1.0, 1.0),
             AnalyzerResult("data_quality", 0.0, 1.0),
         )
-        expected = (0.8 + 0.6 * 0.5 + 0.4) / 2.5
+        expected = (0.8 + 0.6 * 0.5) / 1.5
         self.assertAlmostEqual(aggregate(alpha), expected)
         self.assertAlmostEqual(aggregate(alpha + risk), expected)
 
@@ -77,11 +77,13 @@ class Level01DataQualityUpgradeTests(unittest.TestCase):
         results = (
             AnalyzerResult("price", 0.7, 1.0),
             AnalyzerResult("momentum", 0.6, 0.0),
+            AnalyzerResult("volume", 1.0, 1.0),
             AnalyzerResult("volatility", 0.3, 0.8),
             AnalyzerResult("liquidity", 0.5, 0.9),
             AnalyzerResult("data_quality", 1.0, 1.0),
         )
         self.assertEqual([item.analyzer for item in alpha_results(results)], ["price"])
+        self.assertNotIn("volume", [item.analyzer for item in alpha_results(results)])
         self.assertEqual(
             [item.analyzer for item in risk_results(results)],
             ["volatility", "liquidity"],
