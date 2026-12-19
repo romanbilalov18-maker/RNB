@@ -42,7 +42,7 @@ class Level8Engine:
             sum(results[key].score * weight for key, weight in effective.items()) / total_effective
             if total_effective > 0.0 else 0.0
         )
-        confidence = sum(self.WEIGHTS[key] * max(0.0, min(1.0, result.confidence)) for key, result in results.items()) / sum(self.WEIGHTS.values())
+        confidence = sum(self.WEIGHTS[key] * max(0.0, min(1.0, results[key].confidence)) for key in self.WEIGHTS) / sum(self.WEIGHTS.values())
         consistency = results["relative_consistency"].score
         warnings = list(dict.fromkeys(context_warnings + [w for result in results.values() for w in result.warnings]))
         strengths, weaknesses = [], []
