@@ -85,6 +85,7 @@ Unit-тесты должны работать без реальных запро
 
 ```bash
 python -m unittest discover -s tests -p "test_*.py" -v
+python -m unittest discover -s bot/intelligence/tests -p "test_*.py" -v
 ```
 
 Для live smoke test в GitHub Actions требуется секрет репозитория `INVEST_TOKEN`. Запускайте его вручную только когда понимаете длительность выполнения и последствия обращения к API.
