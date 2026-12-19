@@ -41,6 +41,22 @@ def _authorized_buys(decisions, missing_held_prices):
     }
 
 
+def _run_drawdown_pct(starting_equity: float | None, current_equity: float) -> float | None:
+    if starting_equity is None:
+        return None
+    if (
+        isinstance(starting_equity, bool)
+        or isinstance(current_equity, bool)
+        or not isinstance(starting_equity, (int, float))
+        or not isinstance(current_equity, (int, float))
+        or not math.isfinite(starting_equity)
+        or not math.isfinite(current_equity)
+        or starting_equity <= 0
+    ):
+        return None
+    return max(0.0, (float(starting_equity) - float(current_equity)) / float(starting_equity) * 100.0)
+
+
 def main() -> None:
     config = Config.from_env()
     run_duration_minutes = _env_positive_float("RUN_DURATION_MINUTES", 60.0)
@@ -70,6 +86,7 @@ def main() -> None:
     last_intelligence_results = {}
     last_decisions = {}
     starting_run_equity = None
+    kill_switch_triggered = False
 
     deadline = run_started_monotonic + run_duration_minutes * 60
     cycle = 0
@@ -170,7 +187,9 @@ def main() -> None:
                     intelligence_results,
                     active_tickers,
                 )
-                decision_engine = DecisionEngine()
+                decision_engine = DecisionEngine(
+                    min_learning_samples=config.min_learning_samples,
+                )
                 decisions = decision_engine.evaluate(
                     intelligence_results,
                     held_tickers=set(portfolio.positions),
@@ -184,6 +203,27 @@ def main() -> None:
                 eligible_buy_tickers, eligible_buy_reasons = _authorized_buys(
                     decisions, missing_held_prices
                 )
+                if starting_run_equity is not None and not missing_held_prices:
+                    pre_trade_equity, pre_trade_missing = portfolio.equity_with_available_prices(
+                        result.current_prices
+                    )
+                    pre_trade_drawdown = _run_drawdown_pct(
+                        starting_run_equity,
+                        pre_trade_equity,
+                    )
+                    if (
+                        not pre_trade_missing
+                        and pre_trade_drawdown is not None
+                        and pre_trade_drawdown >= config.max_drawdown_percent
+                    ):
+                        print(
+                            "KILL SWITCH ACTIVATED: virtual entry blocked and run stopped "
+                            f"because drawdown={pre_trade_drawdown:.2f}% "
+                            f"reached limit={config.max_drawdown_percent:.2f}%"
+                        )
+                        eligible_buy_tickers = set()
+                        eligible_buy_reasons = {}
+                        kill_switch_triggered = True
                 reserve_before_cycle = portfolio.protected_cash
                 sell_trades, buy_trades = PaperExecutor(
                     take_profit=config.take_profit_percent / 100.0,
@@ -242,6 +282,12 @@ def main() -> None:
                     equity_complete=equity_complete,
                     reserve_added_this_cycle=portfolio.protected_cash - reserve_before_cycle,
                 )
+                if kill_switch_triggered:
+                    print(
+                        "RUNTIME STOP: virtual new entries remain disabled for the remainder "
+                        "of this run; existing PositionManager exits were evaluated first."
+                    )
+                    break
 
             except CycleConsistencyError as exc:
                 # The in-memory portfolio may contain mutations that were not durably

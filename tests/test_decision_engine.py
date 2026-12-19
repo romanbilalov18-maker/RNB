@@ -5,11 +5,13 @@ from types import SimpleNamespace
 from bot.intelligence.decision_engine import DecisionEngine
 
 
-def result(score=0.7, confidence=0.8, consistency=0.75):
+def result(score=0.7, confidence=0.8, consistency=0.75, warnings=(), level11=None):
     return SimpleNamespace(
         overall_score=score,
         overall_confidence=confidence,
         overall_consistency=consistency,
+        warnings=tuple(warnings),
+        level_11=level11,
     )
 
 
@@ -51,6 +53,21 @@ class DecisionEngineTests(unittest.TestCase):
 
     def test_boolean_consistency_is_rejected_instead_of_becoming_one(self):
         self.assertEqual(self.engine.decide("AAA", result(consistency=True)).action, "WAIT")
+
+    def test_missing_evidence_blocks_buy_and_blocks_held_sell(self):
+        blocked = result(warnings=("historical_price_volume_history_insufficient",))
+        self.assertEqual(self.engine.decide("AAA", blocked).action, "WAIT")
+        self.assertEqual(
+            self.engine.decide("AAA", blocked, is_held=True).action,
+            "HOLD",
+        )
+
+    def test_buy_requires_minimum_learning_history(self):
+        engine = DecisionEngine(min_learning_samples=100)
+        intelligence = result(level11=SimpleNamespace(sample_count=99))
+        decision = engine.decide("AAA", intelligence)
+        self.assertEqual(decision.action, "WAIT")
+        self.assertIn("обучающих наблюдений L11", decision.reason)
 
 
     def test_weak_held_position_gets_sell_recommendation_only(self):

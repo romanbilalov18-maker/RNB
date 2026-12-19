@@ -25,6 +25,7 @@ class DecisionEngine:
         min_consistency: float = 0.50,
         max_sell_score: float = 0.30,
         min_sell_confidence: float = 0.60,
+        min_learning_samples: int = 100,
     ) -> None:
         values = {
             "min_buy_score": min_buy_score,
@@ -38,12 +39,53 @@ class DecisionEngine:
                 raise ValueError(f"{name} must be a finite number between 0 and 1")
         if max_sell_score >= min_buy_score:
             raise ValueError("max_sell_score must be below min_buy_score")
+        if (
+            isinstance(min_learning_samples, bool)
+            or not isinstance(min_learning_samples, int)
+            or min_learning_samples < 0
+        ):
+            raise ValueError("min_learning_samples must be a non-negative integer")
 
         self.min_buy_score = min_buy_score
         self.min_confidence = min_confidence
         self.min_consistency = min_consistency
         self.max_sell_score = max_sell_score
         self.min_sell_confidence = min_sell_confidence
+        self.min_learning_samples = min_learning_samples
+
+    @staticmethod
+    def _evidence_warning(intelligence) -> str | None:
+        """Return the first warning that proves new-entry evidence is incomplete."""
+        warnings = getattr(intelligence, "warnings", ()) or ()
+        if isinstance(warnings, str):
+            warnings = (warnings,)
+        forbidden_fragments = (
+            "missing",
+            "not_available",
+            "unavailable",
+            "insufficient",
+            "invalid",
+            "partial_inputs",
+            "symbol_mismatch",
+            "context_not_available",
+            "macro_indicators_not_provided",
+            "correlation_uses_scanned_peer_basket",
+            "liquidity_spread_proxy_only",
+        )
+        for warning in warnings:
+            text = str(warning).strip()
+            if text and any(fragment in text for fragment in forbidden_fragments):
+                return text
+        return None
+
+    def _learning_sample_count(self, intelligence) -> int | None:
+        level11 = getattr(intelligence, "level_11", None)
+        if level11 is None:
+            return None
+        value = getattr(level11, "sample_count", None)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None
+        return value
 
     @staticmethod
     def _metrics(intelligence) -> tuple[float, float, float] | None:
@@ -79,6 +121,22 @@ class DecisionEngine:
             "consistency": consistency,
         }
 
+        evidence_warning = self._evidence_warning(intelligence)
+        if evidence_warning is not None and not is_held:
+            return TradingDecision(
+                ticker,
+                "WAIT",
+                f"неполные или недостоверные данные: {evidence_warning}",
+                **common,
+            )
+        if is_held and evidence_warning is not None:
+            return TradingDecision(
+                ticker,
+                "HOLD",
+                f"продажа отложена из-за неполных или недостоверных данных: {evidence_warning}",
+                **common,
+            )
+
         # A SELL is only a recommendation. PositionManager remains authoritative
         # for actual virtual exits; this class never submits or executes orders.
         if is_held:
@@ -100,6 +158,17 @@ class DecisionEngine:
         if consistency < self.min_consistency:
             return TradingDecision(
                 ticker, "WAIT", "недостаточная согласованность уровней", **common
+            )
+        learning_samples = self._learning_sample_count(intelligence)
+        if (
+            learning_samples is not None
+            and learning_samples < self.min_learning_samples
+        ):
+            return TradingDecision(
+                ticker,
+                "WAIT",
+                f"недостаточно зрелых обучающих наблюдений L11: {learning_samples}/{self.min_learning_samples}",
+                **common,
             )
         if score >= self.min_buy_score:
             return TradingDecision(

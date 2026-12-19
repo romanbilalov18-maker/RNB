@@ -99,6 +99,26 @@ class TestConfigValidation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least 0.15%"):
             self._load(TAKE_PROFIT_PERCENT="0.1")
 
+    def test_accepts_kill_switch_and_learning_settings(self):
+        config = self._load(
+            VIRTUAL_MAX_DRAWDOWN_PERCENT="12.5",
+            VIRTUAL_MIN_LEARNING_SAMPLES="150",
+        )
+        self.assertEqual(config.max_drawdown_percent, 12.5)
+        self.assertEqual(config.min_learning_samples, 150)
+
+    def test_rejects_invalid_kill_switch_and_learning_settings(self):
+        for key, value in (
+            ("VIRTUAL_MAX_DRAWDOWN_PERCENT", "0"),
+            ("VIRTUAL_MAX_DRAWDOWN_PERCENT", "101"),
+            ("VIRTUAL_MAX_DRAWDOWN_PERCENT", "nan"),
+            ("VIRTUAL_MIN_LEARNING_SAMPLES", "-1"),
+            ("VIRTUAL_MIN_LEARNING_SAMPLES", "not-an-integer"),
+        ):
+            with self.subTest(key=key, value=value):
+                with self.assertRaises(ValueError):
+                    self._load(**{key: value})
+
 
 if __name__ == "__main__":
     unittest.main()

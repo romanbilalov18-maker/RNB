@@ -14,6 +14,8 @@ class Config:
     risk_budget_percent: float = 1.0
     estimated_slippage_bps: float = 1.0
     fallback_spread_percent: float = 0.02
+    max_drawdown_percent: float = 10.0
+    min_learning_samples: int = 100
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -38,6 +40,8 @@ class Config:
             risk_budget_percent = float(os.getenv("VIRTUAL_RISK_BUDGET_PERCENT", "1.0"))
             estimated_slippage_bps = float(os.getenv("VIRTUAL_ESTIMATED_SLIPPAGE_BPS", "1"))
             fallback_spread_percent = float(os.getenv("VIRTUAL_FALLBACK_SPREAD_PERCENT", "0.02"))
+            max_drawdown_percent = float(os.getenv("VIRTUAL_MAX_DRAWDOWN_PERCENT", "10"))
+            min_learning_samples = int(os.getenv("VIRTUAL_MIN_LEARNING_SAMPLES", "100"))
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError("Virtual portfolio numeric settings must be valid numbers") from exc
 
@@ -54,6 +58,7 @@ class Config:
             ("VIRTUAL_RISK_BUDGET_PERCENT", risk_budget_percent),
             ("VIRTUAL_ESTIMATED_SLIPPAGE_BPS", estimated_slippage_bps),
             ("VIRTUAL_FALLBACK_SPREAD_PERCENT", fallback_spread_percent),
+            ("VIRTUAL_MAX_DRAWDOWN_PERCENT", max_drawdown_percent),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be a finite number")
@@ -72,6 +77,10 @@ class Config:
             raise ValueError("VIRTUAL_ESTIMATED_SLIPPAGE_BPS must be in [0, 10000]")
         if not 0.0 <= fallback_spread_percent <= 100.0:
             raise ValueError("VIRTUAL_FALLBACK_SPREAD_PERCENT must be in [0, 100]")
+        if not 0.0 < max_drawdown_percent <= 100.0:
+            raise ValueError("VIRTUAL_MAX_DRAWDOWN_PERCENT must be in (0, 100]")
+        if min_learning_samples < 0:
+            raise ValueError("VIRTUAL_MIN_LEARNING_SAMPLES must be non-negative")
         if not db_path:
             raise ValueError("VIRTUAL_PORTFOLIO_DB must not be empty")
 
@@ -84,5 +93,7 @@ class Config:
             risk_budget_percent=risk_budget_percent,
             estimated_slippage_bps=estimated_slippage_bps,
             fallback_spread_percent=fallback_spread_percent,
+            max_drawdown_percent=max_drawdown_percent,
+            min_learning_samples=min_learning_samples,
             portfolio_db_path=db_path,
         )

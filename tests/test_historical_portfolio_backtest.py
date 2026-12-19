@@ -3,9 +3,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from bot.historical_portfolio_backtest import (
-    _build_open_position_report, _risk_adjusted_metrics_diagnostic,
+    _build_open_position_report, _equal_weight_buy_and_hold_baseline,
+    _risk_adjusted_metrics_diagnostic,
     load_dataset, run_scenario_comparison, run_learning_feedback_comparison,
 )
 from unittest.mock import patch
@@ -13,6 +16,25 @@ from bot.virtual_portfolio import VirtualPortfolio
 
 
 class HistoricalPortfolioDatasetTests(unittest.TestCase):
+    def test_equal_weight_buy_and_hold_baseline_is_independent_of_trade_stack(self):
+        bars_a = (
+            SimpleNamespace(time=datetime(2025, 1, 1, tzinfo=timezone.utc), close=100.0),
+            SimpleNamespace(time=datetime(2025, 1, 2, tzinfo=timezone.utc), close=110.0),
+        )
+        bars_b = (
+            SimpleNamespace(time=datetime(2025, 1, 1, tzinfo=timezone.utc), close=50.0),
+            SimpleNamespace(time=datetime(2025, 1, 2, tzinfo=timezone.utc), close=40.0),
+        )
+        baseline = _equal_weight_buy_and_hold_baseline(
+            {"AAA": list(bars_a), "BBB": list(bars_b)},
+            10000.0,
+        )
+        self.assertTrue(baseline["available"])
+        self.assertEqual(baseline["symbols"], 2)
+        self.assertAlmostEqual(baseline["final_equity"], 9500.0)
+        self.assertAlmostEqual(baseline["total_return_pct"], -5.0)
+        self.assertGreater(baseline["max_drawdown_pct"], 0.0)
+
     def test_scenario_comparison_runs_fixed_and_r_multiple_targets_with_cooldowns(self):
         fake_report = {
             "dataset": {"symbols": 35, "candle_rows": 5899},
