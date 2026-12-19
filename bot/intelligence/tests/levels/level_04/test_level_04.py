@@ -37,6 +37,24 @@ class TestLevel4(unittest.TestCase):
         self.assertGreater(result.selling_pressure, result.buying_pressure)
         self.assertLess(result.pressure_balance, 0.5)
 
+    def test_level4_directional_score_favors_rising_over_falling_market(self):
+        rising = Level4Engine().analyze(self.snapshot(price=105, previous=100))
+        falling = Level4Engine().analyze(self.snapshot(price=95, previous=100))
+        self.assertGreater(rising.score, falling.score)
+        self.assertEqual(
+            rising.metadata["directional_score_semantics"],
+            "higher_is_more_favorable",
+        )
+
+    def test_abnormal_activity_is_diagnostic_not_positive_directional_evidence(self):
+        ordinary = Level4Engine().analyze(self.snapshot(volatility=0.01))
+        abnormal = Level4Engine().analyze(self.snapshot(volatility=0.20))
+        self.assertNotEqual(
+            ordinary.abnormal_activity,
+            abnormal.abnormal_activity,
+        )
+        self.assertAlmostEqual(ordinary.score, abnormal.score)
+
     def test_missing_history_is_reported_without_failure(self):
         result = Level4Engine().analyze(self.snapshot(volume=0, average=0))
         self.assertIn("historical_price_volume_history_insufficient", result.warnings)
