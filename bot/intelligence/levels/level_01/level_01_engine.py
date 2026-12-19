@@ -5,7 +5,8 @@ from .analyzers import data_quality, liquidity, momentum, price, volatility, vol
 
 ANALYZERS = (price, volume, volatility, momentum, liquidity, data_quality)
 # Directional attractiveness (alpha) and execution/risk constraints are separate.
-ALPHA_ANALYZERS = frozenset({"price", "momentum", "volume"})
+ALPHA_ANALYZERS = frozenset({"price", "momentum"})
+PARTICIPATION_ANALYZERS = frozenset({"volume"})
 RISK_ANALYZERS = frozenset({"volatility", "liquidity"})
 
 
@@ -22,7 +23,7 @@ class Level1Engine:
 
 
 def alpha_results(results: tuple[AnalyzerResult, ...]) -> tuple[AnalyzerResult, ...]:
-    """Return only observed directional inputs; risk and data-quality stay separate."""
+    """Return observed directional inputs; volume participation is not directional."""
     return tuple(
         result for result in results
         if result.analyzer in ALPHA_ANALYZERS and result.confidence > 0
@@ -38,7 +39,7 @@ def risk_results(results: tuple[AnalyzerResult, ...]) -> tuple[AnalyzerResult, .
 
 
 def aggregate(results: tuple[AnalyzerResult, ...]) -> float:
-    """Confidence-weighted attractiveness score from price, momentum and volume only."""
+    """Confidence-weighted directional attractiveness from price and momentum only."""
     observed = alpha_results(results)
     if not observed:
         return 0.0
