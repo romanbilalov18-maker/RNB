@@ -62,6 +62,19 @@ class DecisionEngineTests(unittest.TestCase):
             "HOLD",
         )
 
+    def test_optional_context_and_proxy_warnings_do_not_block_buy(self):
+        for warning in (
+            "liquidity_spread_proxy_only",
+            "macro_indicators_not_provided",
+            "correlation_uses_scanned_peer_basket",
+        ):
+            with self.subTest(warning=warning):
+                decision = self.engine.decide(
+                    "AAA",
+                    result(warnings=(warning,)),
+                )
+                self.assertEqual(decision.action, "BUY")
+
     def test_buy_requires_minimum_learning_history(self):
         engine = DecisionEngine(min_learning_samples=100)
         intelligence = result(level11=SimpleNamespace(sample_count=99))

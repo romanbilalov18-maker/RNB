@@ -68,9 +68,6 @@ class DecisionEngine:
             "partial_inputs",
             "symbol_mismatch",
             "context_not_available",
-            "macro_indicators_not_provided",
-            "correlation_uses_scanned_peer_basket",
-            "liquidity_spread_proxy_only",
         )
         for warning in warnings:
             text = str(warning).strip()
