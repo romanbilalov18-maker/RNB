@@ -39,55 +39,16 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run Intelligence Level 6 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_06.test_level_06 -v
+      # Use only synthetic/local inputs here; live SDK access belongs in its
+      # separate smoke-test workflow.
+      - name: Run complete Intelligence test suite
+        run: python -m unittest discover -s bot/intelligence/tests -p 'test_*.py' -v
 
-      - name: Run Intelligence Level 7 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_07.test_level_07 -v
-
-      - name: Run Intelligence Level 8 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_08.test_level_08 -v
-
-      - name: Run Intelligence Level 9 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_09.test_level_09 -v
-
-      # These tests use local intelligence modules and synthetic market data.
-      # Keep them independent of the T-Bank package index; SDK installation belongs
-      # in the separate live T-Invest smoke test.
-      - name: Run Level 10 input validation tests
-        run: python -m unittest bot.intelligence.tests.levels.level_10.test_level_10 -v
-
-      - name: Run Intelligence Level 11 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_11.test_level_11 -v
-
-      - name: Run L11 chronological validation tests
-        run: python -m unittest bot.intelligence.tests.levels.level_11.test_chronological_validation -v
-
-      - name: Run L11 observation validation tests
-        run: python -m unittest bot.intelligence.tests.levels.level_11.test_learning_observation_validation -v
-
-      - name: Run L11 walk-forward audit tests
-        run: python -m unittest tests.test_l11_walk_forward -v
-
-      - name: Run L11 learning and decision audit tests
+      - name: Run L11 audit and paper persistence integration tests
         run: |
+          python -m unittest tests.test_l11_walk_forward -v
           python -m unittest tests.test_level_11_learning -v
           python -m unittest tests.test_decision_audit -v
-
-      - name: Run Intelligence Level 12 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_12.test_level_12 -v
-
-      - name: Run Intelligence Level 13 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_13.test_level_13 -v
-
-      - name: Run Intelligence Level 14 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_14.test_level_14 -v
-
-      - name: Run Intelligence Level 15 tests
-        run: python -m unittest bot.intelligence.tests.levels.level_15.test_level_15 -v
-
-      - name: Run standalone Pipeline test
-        run: python -m unittest bot.intelligence.tests.pipeline.test_intelligence_pipeline -v
 
       - name: Run paper cycle and persistence integration tests
         run: python -m unittest discover -s tests -p 'test_paper_cycle_persistence.py' -v
