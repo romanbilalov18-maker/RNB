@@ -7,31 +7,40 @@ from types import SimpleNamespace
 from bot.decision_audit import DecisionAuditStore
 from bot.intelligence.decision_engine import DecisionEngine
 from bot.intelligence.integration import analyze_scan
+from bot.main import _authorized_buys, _filter_intelligence_to_active_tickers
 from bot.paper_executor import PaperExecutor
 from bot.portfolio_store import SQLitePortfolioStore
 from bot.stock_analysis import StockAnalysis
+from bot.virtual_portfolio import VirtualPortfolio
 
 
 class DeterministicPipeline:
     """Full-cycle test double for the expensive L1-L15 calculation boundary."""
 
+    def __init__(self, *, warnings=(), learning_samples=None):
+        self.warnings = tuple(warnings)
+        self.learning_samples = learning_samples
+
     def analyze(self, snapshot):
         score = 0.82 if snapshot.symbol == "AAA" else 0.35
+        levels = {}
+        for number in range(1, 16):
+            level = SimpleNamespace(
+                score=score,
+                confidence=0.85,
+                analyzer_results=(),
+                metadata={},
+            )
+            if number == 11 and self.learning_samples is not None:
+                level.sample_count = self.learning_samples
+            levels[f"level_{number:02d}"] = level
         return SimpleNamespace(
             symbol=snapshot.symbol,
             overall_score=score,
             overall_confidence=0.85,
             overall_consistency=0.82,
-            warnings=(),
-            **{
-                f"level_{number:02d}": SimpleNamespace(
-                    score=score,
-                    confidence=0.85,
-                    analyzer_results=(),
-                    metadata={},
-                )
-                for number in range(1, 16)
-            },
+            warnings=self.warnings,
+            **levels,
         )
 
 
@@ -62,6 +71,134 @@ def candle(day, close):
 
 
 class FullPaperCycleIntegrationTests(unittest.TestCase):
+    @staticmethod
+    def _active_candidate_scan():
+        candidate = make_analysis("AAA")
+        return SimpleNamespace(
+            analyses={"AAA": candidate},
+            buy_candidates=[candidate],
+            current_prices={"AAA": 10.0},
+            previous_closes={"AAA": 9.8},
+            lot_sizes={"AAA": 1},
+            active_trading_tickers={"AAA"},
+            latest_candles={},
+            candle_history={},
+            market_context=SimpleNamespace(
+                to_dict=lambda: {
+                    "session": "scheduled_open",
+                    "schedule_verified": True,
+                    "exchange_sessions": {
+                        "MOEX": {
+                            "exchange": "MOEX",
+                            "verified": True,
+                            "is_trading_day": True,
+                            "session": "main",
+                            "is_open": True,
+                        }
+                    },
+                }
+            ),
+            session_by_ticker={
+                "AAA": {
+                    "exchange": "MOEX",
+                    "instrument_exchange": "MOEX",
+                    "verified": True,
+                    "is_trading_day": True,
+                    "is_open": True,
+                    "session": "main",
+                    "phase": "main",
+                    "trading_status": "NORMAL_TRADING",
+                    "broker_status_allows_session": True,
+                    "quote_fresh": True,
+                    "trade_eligible": True,
+                }
+            },
+        )
+
+    @staticmethod
+    def _run_paper_decision_cycle(scan, portfolio, pipeline, active_tickers):
+        intelligence = analyze_scan(scan, pipeline=pipeline, portfolio=portfolio)
+        intelligence = _filter_intelligence_to_active_tickers(
+            intelligence,
+            active_tickers,
+        )
+        decisions = DecisionEngine(min_learning_samples=100).evaluate(
+            intelligence,
+            held_tickers=set(portfolio.positions),
+        )
+        _, missing_held_prices = portfolio.equity_with_available_prices(
+            scan.current_prices
+        )
+        eligible, reasons = _authorized_buys(decisions, missing_held_prices)
+        sells, buys = PaperExecutor(max_position_weight=0.35).execute(
+            portfolio,
+            scan,
+            eligible_buy_tickers=eligible,
+            eligible_buy_reasons=reasons,
+        )
+        return intelligence, decisions, sells, buys
+
+    def test_optional_evidence_warning_allows_virtual_buy_with_ready_l11(self):
+        scan = self._active_candidate_scan()
+        portfolio = VirtualPortfolio(initial_balance=1000.0, commission_rate=0.001)
+        intelligence, decisions, sells, buys = self._run_paper_decision_cycle(
+            scan,
+            portfolio,
+            DeterministicPipeline(
+                warnings=("liquidity_spread_proxy_only",),
+                learning_samples=100,
+            ),
+            {"AAA"},
+        )
+
+        self.assertEqual(intelligence["AAA"].level_11.sample_count, 100)
+        self.assertEqual(decisions["AAA"].action, "BUY")
+        self.assertEqual(sells, [])
+        self.assertEqual([trade.ticker for trade in buys], ["AAA"])
+        self.assertIn("AAA", portfolio.positions)
+        self.assertEqual(portfolio.positions["AAA"].purchase_session, "main")
+        self.assertEqual(portfolio.positions["AAA"].purchase_exchange, "MOEX")
+
+    def test_critical_evidence_warning_still_blocks_virtual_buy(self):
+        scan = self._active_candidate_scan()
+        portfolio = VirtualPortfolio(initial_balance=1000.0, commission_rate=0.001)
+        _, decisions, sells, buys = self._run_paper_decision_cycle(
+            scan,
+            portfolio,
+            DeterministicPipeline(
+                warnings=("historical_price_volume_history_insufficient",),
+                learning_samples=100,
+            ),
+            {"AAA"},
+        )
+
+        self.assertEqual(decisions["AAA"].action, "WAIT")
+        self.assertEqual(sells, [])
+        self.assertEqual(buys, [])
+        self.assertEqual(portfolio.positions, {})
+
+    def test_missing_held_quote_blocks_otherwise_valid_virtual_buy(self):
+        scan = self._active_candidate_scan()
+        portfolio = VirtualPortfolio(initial_balance=1000.0, commission_rate=0.001)
+        portfolio.buy(
+            "HELD",
+            1,
+            10.0,
+            datetime(2026, 10, 19, 9, 0, tzinfo=timezone.utc),
+        )
+        _, decisions, sells, buys = self._run_paper_decision_cycle(
+            scan,
+            portfolio,
+            DeterministicPipeline(learning_samples=100),
+            {"AAA"},
+        )
+
+        self.assertEqual(decisions["AAA"].action, "BUY")
+        self.assertEqual(sells, [])
+        self.assertEqual(buys, [])
+        self.assertNotIn("AAA", portfolio.positions)
+        self.assertIn("HELD", portfolio.positions)
+
     def test_market_scan_decision_virtual_trade_persistence_and_audit(self):
         with tempfile.TemporaryDirectory() as tmp:
             now = datetime.now(timezone.utc)
