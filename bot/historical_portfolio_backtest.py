@@ -51,6 +51,104 @@ def _risk_adjusted_metrics_diagnostic(equity_curve) -> dict:
     }
 
 
+def _equal_weight_buy_and_hold_baseline(
+    candles_by_ticker: dict[str, list[object]],
+    initial_balance: float,
+) -> dict:
+    """Calculate a no-trade, equal-weight benchmark without execution costs."""
+    if (
+        isinstance(initial_balance, bool)
+        or not isinstance(initial_balance, (int, float))
+        or not math.isfinite(initial_balance)
+        or initial_balance <= 0
+    ):
+        raise ValueError("initial_balance must be a positive finite number")
+
+    clean = {
+        ticker: tuple(sorted(bars, key=lambda bar: bar.time))
+        for ticker, bars in candles_by_ticker.items()
+        if bars
+    }
+    if not clean:
+        return {
+            "available": False,
+            "method": "equal_weight_buy_and_hold",
+            "initial_balance": initial_balance,
+            "final_equity": None,
+            "total_return_pct": None,
+            "max_drawdown_pct": None,
+            "symbols": 0,
+        }
+
+    allocation = initial_balance / len(clean)
+    units = {}
+    for ticker, bars in clean.items():
+        first_close = float(getattr(bars[0], "close"))
+        if not math.isfinite(first_close) or first_close <= 0:
+            return {
+                "available": False,
+                "method": "equal_weight_buy_and_hold",
+                "initial_balance": initial_balance,
+                "final_equity": None,
+                "total_return_pct": None,
+                "max_drawdown_pct": None,
+                "symbols": len(clean),
+                "reason": "first close unavailable or invalid",
+            }
+        units[ticker] = allocation / first_close
+
+    timestamps = sorted({
+        candle.time
+        for bars in clean.values()
+        for candle in bars
+    })
+    latest = {}
+    equity_curve = []
+    for stamp in timestamps:
+        for ticker, bars in clean.items():
+            while bars and bars[0].time <= stamp:
+                latest[ticker] = float(bars[0].close)
+                bars = bars[1:]
+            clean[ticker] = bars
+        if len(latest) == len(units):
+            equity = sum(
+                units[ticker] * latest[ticker]
+                for ticker in units
+            )
+            if math.isfinite(equity):
+                equity_curve.append(equity)
+
+    if not equity_curve:
+        final_equity = None
+        max_drawdown_pct = None
+    else:
+        final_equity = equity_curve[-1]
+        peak = equity_curve[0]
+        max_drawdown_pct = 0.0
+        for equity in equity_curve:
+            peak = max(peak, equity)
+            if peak > 0:
+                max_drawdown_pct = max(
+                    max_drawdown_pct,
+                    (peak - equity) / peak * 100.0,
+                )
+
+    total_return_pct = (
+        (final_equity - initial_balance) / initial_balance * 100.0
+        if final_equity is not None else None
+    )
+    return {
+        "available": final_equity is not None,
+        "method": "equal_weight_buy_and_hold",
+        "initial_balance": initial_balance,
+        "final_equity": final_equity,
+        "total_return_pct": total_return_pct,
+        "max_drawdown_pct": max_drawdown_pct,
+        "symbols": len(clean),
+        "cost_assumption": "no commissions, spread or slippage",
+    }
+
+
 def load_dataset(
     csv_path: Path,
     *,
@@ -383,6 +481,10 @@ def run_replay(
         "report_type": "RNB_HISTORICAL_PORTFOLIO_REPLAY",
         "data_source": "T-Invest API",
         "execution_mode": "VIRTUAL_ONLY",
+        "buy_and_hold_baseline": _equal_weight_buy_and_hold_baseline(
+            candles,
+            initial_balance,
+        ),
         "execution_cost_assumptions": {
             "estimated_slippage_bps_each_side": estimated_slippage_bps,
             "historical_slippage_applied_to_virtual_entry_fills": True,
@@ -769,6 +871,16 @@ def main() -> None:
     print(f"REALIZED_PNL_RUB={p['realized_pnl']:.2f} COMMISSIONS_RUB={p['commissions']:.2f}")
     print(f"SPENDABLE_CASH_RUB={p['spendable_cash']:.2f} PROTECTED_RESERVE_RUB={p['protected_cash']:.2f}")
     print(f"MAX_DRAWDOWN_RUB={p['max_drawdown'] if p['max_drawdown'] is not None else 'INCOMPLETE'}")
+    baseline = report.get("buy_and_hold_baseline", {})
+    if baseline.get("available"):
+        print(
+            "BUY_AND_HOLD_BASELINE="
+            f"FINAL_EQUITY_RUB={baseline['final_equity']:.2f} "
+            f"TOTAL_RETURN_PCT={baseline['total_return_pct']:.4f} "
+            f"MAX_DRAWDOWN_PCT={baseline['max_drawdown_pct']:.4f}"
+        )
+    else:
+        print("BUY_AND_HOLD_BASELINE=UNAVAILABLE")
 
     diagnostics = p["decision_diagnostics"]
     print(f"DECISION_CANDIDATES={diagnostics.get('candidate_decisions', 0)}")

@@ -1,6 +1,6 @@
 import unittest
 
-from bot.main import _should_run_another_cycle
+from bot.main import _run_drawdown_pct, _should_run_another_cycle
 
 
 class MainCycleTimingTests(unittest.TestCase):
@@ -16,6 +16,15 @@ class MainCycleTimingTests(unittest.TestCase):
     def test_supports_different_cycle_intervals(self):
         self.assertFalse(_should_run_another_cycle(599.0, 10.0))
         self.assertTrue(_should_run_another_cycle(601.0, 10.0))
+
+    def test_run_drawdown_uses_starting_equity(self):
+        self.assertAlmostEqual(_run_drawdown_pct(10000.0, 9000.0), 10.0)
+
+    def test_run_drawdown_is_zero_for_positive_price_move(self):
+        self.assertEqual(_run_drawdown_pct(10000.0, 10500.0), 0.0)
+
+    def test_run_drawdown_is_unavailable_without_complete_baseline(self):
+        self.assertIsNone(_run_drawdown_pct(None, 9000.0))
 
 
 if __name__ == "__main__":
