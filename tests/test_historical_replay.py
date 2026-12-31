@@ -149,6 +149,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     overall_score=0.9,
                     overall_confidence=0.8,
                     overall_consistency=0.8,
+                    level_11=SimpleNamespace(sample_count=100),
                 )
                 for ticker in scan.analyses
             }
@@ -267,6 +268,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     overall_score=0.9,
                     overall_confidence=0.8,
                     overall_consistency=0.8,
+                    level_11=SimpleNamespace(sample_count=100),
                 )
                 for ticker in scan.analyses
             }
@@ -518,6 +520,7 @@ class HistoricalReplayTests(unittest.TestCase):
                 overall_score=0.9,
                 overall_confidence=0.8,
                 overall_consistency=0.8,
+                    level_11=SimpleNamespace(sample_count=100),
                 level_01=SimpleNamespace(
                     score=0.8,
                     analyzer_results={
@@ -676,6 +679,7 @@ class HistoricalReplayTests(unittest.TestCase):
                     overall_score=0.9,
                     overall_confidence=0.8,
                     overall_consistency=0.8,
+                    level_11=SimpleNamespace(sample_count=100),
                 )
             }
 
