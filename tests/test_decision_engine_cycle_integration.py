@@ -16,6 +16,7 @@ class DecisionEngineCycleIntegrationTests(unittest.TestCase):
                 overall_score=0.75,
                 overall_confidence=0.8,
                 overall_consistency=0.7,
+                level_11=SimpleNamespace(sample_count=100),
             ),
         }
         portfolio = SimpleNamespace(positions={"HELD": object()})

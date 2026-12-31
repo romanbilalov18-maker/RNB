@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, Tuple
 
@@ -35,7 +36,16 @@ class Level11Result:
             "regime_adaptation", "weight_adaptation", "learning_confidence",
         ):
             value = getattr(self, name)
-            if not 0.0 <= value <= 1.0:
-                raise ValueError(f"{name} must be between 0 and 1")
-        if self.sample_count < 0:
-            raise ValueError("sample_count must be non-negative")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0.0 <= value <= 1.0
+            ):
+                raise ValueError(f"{name} must be a finite number between 0 and 1")
+        if (
+            isinstance(self.sample_count, bool)
+            or not isinstance(self.sample_count, int)
+            or self.sample_count < 0
+        ):
+            raise ValueError("sample_count must be a non-negative integer")

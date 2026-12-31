@@ -230,7 +230,7 @@ class FullPaperCycleIntegrationTests(unittest.TestCase):
             portfolio = portfolio_store.load_or_create(1000.0, 0.001)
 
             # Run scan integration, real DecisionEngine, and only virtual execution.
-            intelligence = analyze_scan(scan, pipeline=DeterministicPipeline(), portfolio=portfolio)
+            intelligence = analyze_scan(scan, pipeline=DeterministicPipeline(learning_samples=100), portfolio=portfolio)
             self.assertEqual(set(intelligence), {"AAA", "BBB"})
             decisions = DecisionEngine().evaluate(intelligence, held_tickers=set(portfolio.positions))
             self.assertEqual(decisions["AAA"].action, "BUY")

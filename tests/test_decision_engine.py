@@ -5,13 +5,20 @@ from types import SimpleNamespace
 from bot.intelligence.decision_engine import DecisionEngine
 
 
-def result(score=0.7, confidence=0.8, consistency=0.75, warnings=(), level11=None):
+_DEFAULT_LEVEL11 = object()
+
+
+def result(score=0.7, confidence=0.8, consistency=0.75, warnings=(), level11=_DEFAULT_LEVEL11):
     return SimpleNamespace(
         overall_score=score,
         overall_confidence=confidence,
         overall_consistency=consistency,
         warnings=tuple(warnings),
-        level_11=level11,
+        level_11=(
+            SimpleNamespace(sample_count=100)
+            if level11 is _DEFAULT_LEVEL11
+            else level11
+        ),
     )
 
 
@@ -82,6 +89,17 @@ class DecisionEngineTests(unittest.TestCase):
         self.assertEqual(decision.action, "WAIT")
         self.assertIn("обучающих наблюдений L11", decision.reason)
 
+    def test_missing_learning_result_blocks_buy(self):
+        intelligence = result(level11=None)
+        decision = self.engine.decide("AAA", intelligence)
+        self.assertEqual(decision.action, "WAIT")
+        self.assertIn("L11", decision.reason)
+
+    def test_invalid_learning_sample_count_blocks_buy(self):
+        for sample_count in (None, -1, True, 99.5, "100"):
+            with self.subTest(sample_count=sample_count):
+                intelligence = result(level11=SimpleNamespace(sample_count=sample_count))
+                self.assertEqual(self.engine.decide("AAA", intelligence).action, "WAIT")
 
     def test_weak_held_position_gets_sell_recommendation_only(self):
         decision = self.engine.decide("AAA", result(score=0.2, confidence=0.7), is_held=True)

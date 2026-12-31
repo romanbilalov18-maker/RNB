@@ -28,6 +28,7 @@ def make_intelligence(score, confidence=0.8, consistency=0.8):
         overall_score=score,
         overall_confidence=confidence,
         overall_consistency=consistency,
+        level_11=SimpleNamespace(sample_count=100),
     )
 
 
