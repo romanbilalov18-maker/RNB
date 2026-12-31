@@ -5,13 +5,20 @@ from types import SimpleNamespace
 from bot.intelligence.decision_engine import DecisionEngine
 
 
-def result(score=0.7, confidence=0.8, consistency=0.75, warnings=(), level11=None):
+_DEFAULT_LEVEL11 = object()
+
+
+def result(score=0.7, confidence=0.8, consistency=0.75, warnings=(), level11=_DEFAULT_LEVEL11):
     return SimpleNamespace(
         overall_score=score,
         overall_confidence=confidence,
         overall_consistency=consistency,
         warnings=tuple(warnings),
-        level_11=level11 if level11 is not None else SimpleNamespace(sample_count=100),
+        level_11=(
+            SimpleNamespace(sample_count=100)
+            if level11 is _DEFAULT_LEVEL11
+            else level11
+        ),
     )
 
 
