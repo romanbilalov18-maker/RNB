@@ -157,10 +157,14 @@ class DecisionEngine:
                 ticker, "WAIT", "недостаточная согласованность уровней", **common
             )
         learning_samples = self._learning_sample_count(intelligence)
-        if (
-            learning_samples is not None
-            and learning_samples < self.min_learning_samples
-        ):
+        if learning_samples is None:
+            return TradingDecision(
+                ticker,
+                "WAIT",
+                "нет достоверного количества зрелых обучающих наблюдений L11",
+                **common,
+            )
+        if learning_samples < self.min_learning_samples:
             return TradingDecision(
                 ticker,
                 "WAIT",
