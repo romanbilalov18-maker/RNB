@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass, field
 from typing import Any, Dict
 from bot.intelligence.levels.level_01.models.level_01_result import Level1Result
@@ -43,6 +44,12 @@ class IntelligenceResult:
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        for name, value in (("overall_score", self.overall_score), ("overall_confidence", self.overall_confidence), ("overall_consistency", self.overall_consistency)):
-            if not 0.0 <= value <= 1.0:
-                raise ValueError(f"{name} must be between 0 and 1")
+        for name, value in (
+            ("overall_score", self.overall_score),
+            ("overall_confidence", self.overall_confidence),
+            ("overall_consistency", self.overall_consistency),
+        ):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{name} must be a finite number between 0 and 1")
+            if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be a finite number between 0 and 1")
