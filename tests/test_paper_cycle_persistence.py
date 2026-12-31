@@ -20,6 +20,7 @@ class FixedPipeline:
             overall_score=0.80 if snapshot.symbol == "AAA" else 0.40,
             overall_confidence=0.80,
             overall_consistency=0.80,
+            level_11=SimpleNamespace(sample_count=100),
         )
 
 
