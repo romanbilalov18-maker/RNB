@@ -15,6 +15,7 @@ class DecisionEngineMainWiringTests(unittest.TestCase):
             overall_score=0.82,
             overall_confidence=0.77,
             overall_consistency=0.73,
+            level_11=SimpleNamespace(sample_count=100),
         )
 
         decisions = _evaluate_decisions({"SBER": intelligence}, SimpleNamespace(positions={}))
@@ -29,6 +30,7 @@ class DecisionEngineMainWiringTests(unittest.TestCase):
             overall_score=0.82,
             overall_confidence=0.77,
             overall_consistency=0.73,
+            level_11=SimpleNamespace(sample_count=100),
         )
         portfolio = SimpleNamespace(positions={"SBER": object()})
 
@@ -44,6 +46,7 @@ class DecisionEngineMainWiringTests(unittest.TestCase):
                 overall_score=0.82,
                 overall_confidence=0.77,
                 overall_consistency=0.73,
+            level_11=SimpleNamespace(sample_count=100),
             )),
             "BBB": engine.decide("BBB", SimpleNamespace(
                 overall_score=0.2,
